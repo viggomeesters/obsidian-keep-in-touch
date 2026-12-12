@@ -1,4 +1,7 @@
 import {
+	FileSystemAdapter,
+	getFrontMatterInfo,
+	parseYaml,
 	Notice,
 	normalizePath,
 	Plugin,
@@ -22,11 +25,16 @@ import {
 	snooze,
 	toContact,
 	CHANNEL_INFO,
+	clockTime,
+	completeInteraction,
+	fillTemplate,
+	fileUrl,
 	type Channel,
 	type Contact,
 	type Frontmatter,
 	type Interaction,
 	type Settings,
+	type TemplateValues,
 } from "./contacts.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
 import { ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
@@ -157,7 +165,7 @@ export default class KeepInTouch extends Plugin {
 		const interactions: Interaction[] = [];
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (!this.inFolder(file.path)) continue;
-			if (isContactPath(file.path, folder)) {
+			if (isContactPath(file.path, folder) && file.path !== this.templatePath()) {
 				contactFiles.push(file);
 				continue;
 			}
@@ -297,24 +305,76 @@ export default class KeepInTouch extends Plugin {
 			await this.ensureFolder(folder);
 			// Always a wikilink: Obsidian indexes links in properties only in that form.
 			const link = `[[${this.app.metadataCache.fileToLinktext(file, path, true)}]]`;
-			await this.app.vault.create(
+			const template = await this.readTemplate();
+			const content = template === null ? null : this.fillChecked(template, {
+				date,
+				time: clockTime(new Date()),
+				title: `${CHANNEL_INFO[channel].label} with ${contact.name}`,
+				name: contact.name,
+				contact: link,
+				contactPath: contact.path.replace(/\.md$/, ""),
+				channel,
+				channelLabel: CHANNEL_INFO[channel].label,
+				note: note.trim(),
+				folder,
+				folderUrl: this.folderUrl(folder),
+			});
+			const created = await this.app.vault.create(
 				path,
-				interactionNote({
-					date,
-					channel,
-					link,
-					name: contact.name,
-					note,
-					settings: this.settings,
-				}),
+				template === null
+					? interactionNote({ date, channel, link, name: contact.name, note, settings: this.settings })
+					: (content ?? ""),
 			);
 			try {
+				if (template !== null) {
+					// The dashboard needs these, whatever the template holds.
+					await this.app.fileManager.processFrontMatter(created, (fm: Frontmatter) =>
+						completeInteraction(fm, { date, link, channel, settings: this.settings }),
+					);
+				}
 				await this.changeContact(contact, (fm) => recordContact(fm, date, this.settings));
 			} catch (error) {
 				throw new PartialSave(path, error);
 			}
 			return path;
 		});
+	}
+
+	/** The filled template; throws before anything is written when its properties are not valid YAML. */
+	private fillChecked(template: string, values: TemplateValues): string {
+		const text = fillTemplate(template, values);
+		const info = getFrontMatterInfo(text);
+		if (info.exists) {
+			try {
+				parseYaml(info.frontmatter);
+			} catch (error) {
+				throw new Error(`The template's properties are not valid YAML after filling in: ${String(error)}`);
+			}
+		}
+		return text;
+	}
+
+	/** The template's path as stored, with .md. */
+	private templatePath(): string {
+		const path = this.settings.template;
+		return path ? normalizePath(/\.md$/i.test(path) ? path : `${path}.md`) : "";
+	}
+
+	/** The template note's text, or null for the built-in note (also when the file is missing, with a notice). */
+	private async readTemplate(): Promise<string | null> {
+		const path = this.settings.template;
+		if (!path) return null;
+		const file = this.app.vault.getAbstractFileByPath(normalizePath(/\.md$/i.test(path) ? path : `${path}.md`));
+		if (file instanceof TFile) return this.app.vault.cachedRead(file);
+		new Notice(`Keep in touch: template "${path}" not found; used the built-in contact note.`);
+		return null;
+	}
+
+	/** A file:// address of a vault folder on desktop, for "open in Finder" links; empty on mobile. */
+	private folderUrl(folder: string): string {
+		const adapter = this.app.vault.adapter;
+		if (!(adapter instanceof FileSystemAdapter)) return "";
+		return fileUrl(adapter.getBasePath(), folder);
 	}
 
 	setContactFrequency(contact: Contact, days: number | null): Promise<void> {

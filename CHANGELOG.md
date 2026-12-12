@@ -15,4 +15,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - Settings for the folder, frequencies, property names and extra properties for contact notes (#1).
 - Anniversary calendar: a month view of birthdays and other yearly dates from an `anniversaries` list, one colour per kind, with a day panel (#3).
 - *Contact needed* as cards with an avatar (photo from the vault, or initials) in a ring that fills towards the next contact (#3).
+- A template note for contact notes, with placeholders, for vaults with their own note conventions (#5).
 - *Coming up* and the tile include all anniversaries; recent contacts show faces with a channel badge (#3).

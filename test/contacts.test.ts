@@ -20,6 +20,10 @@ import {
 	parseFrequency,
 	parseProperties,
 	parseUri,
+	fillTemplate,
+	fileUrl,
+	completeInteraction,
+	clockTime,
 	parseAnniversaries,
 	photoOf,
 	occasionsInMonth,
@@ -551,4 +555,50 @@ test("anniversary edge cases", () => {
 	assert.equal(apple.birthday?.year, null, "Apple's year placeholder");
 	assert.equal(apple.anniversaries.length, 1, "a list entry does not repeat the birthday");
 	assert.equal(shiftMonth("0001-01", -1), "0000-12");
+});
+
+test("templates", () => {
+	const values = {
+		date: TODAY,
+		time: "14:05",
+		title: "Call with Ann",
+		name: "Ann",
+		contact: "[[ann]]",
+		contactPath: "People/ann/ann",
+		channel: "call",
+		channelLabel: "Call",
+		note: "Talked about the move.",
+		folder: "People/ann/20260314-contact-ann",
+		folderUrl: "file:///v/People/ann/20260314-contact-ann",
+	};
+	assert.equal(
+		fillTemplate("---\nevent_date: {{date}}\ncontact: \"{{ contact }}\"\n---\n# {{title}}\n[Back]({{contactPath}}) {{unknown}}\n{{note}}", values),
+		"---\nevent_date: 2026-03-14\ncontact: \"[[ann]]\"\n---\n# Call with Ann\n[Back](People/ann/ann) {{unknown}}\nTalked about the move.",
+	);
+	const fm: Frontmatter = { contact: "[[ann]]", type: "kept" };
+	completeInteraction(fm, { date: TODAY, link: "[[other]]", channel: "chat", settings: { ...S, extraProperties: { type: "event", category: "contact" } } });
+	assert.deepEqual({ ...fm }, { contact: "[[ann]]", type: "kept", category: "contact", date: TODAY, channel: "chat" });
+	assert.equal(clockTime(new Date(2026, 0, 1, 9, 5)), "09:05");
+	assert.equal(normalizeSettings({ template: "/Templates/Contact.md" }).template, "Templates/Contact.md");
+});
+
+test("templates keep valid YAML", () => {
+	const values = {
+		date: TODAY, time: "14:05", title: "Call with Ann: work", name: "#Bo", contact: "[[ann]]", contactPath: "People/ann/ann",
+		channel: "call", channelLabel: "Call", note: 'Line one\nsays "hi"', folder: "People/a b", folderUrl: "file:///x",
+	};
+	const out = fillTemplate('---\ncreated: {{date}}\ntitle: {{title}}\nwho: {{name}}\ncontact: {{contact}}\nquoted: "{{note}}"\nsingle: \'{{name}}\'\n---\n# {{title}}\n{{note}}\n', values);
+	assert.equal(
+		out,
+		'---\ncreated: 2026-03-14\ntitle: "Call with Ann: work"\nwho: "#Bo"\ncontact: "[[ann]]"\nquoted: "Line one\\nsays \\"hi\\""\nsingle: \'#Bo\'\n---\n# Call with Ann: work\nLine one\nsays "hi"\n',
+	);
+	assert.equal(fillTemplate("no properties {{date}}", values), "no properties 2026-03-14");
+
+	const fm: Frontmatter = { event_date: TODAY, contact: ["ann"] };
+	completeInteraction(fm, { date: TODAY, link: "[[ann]]", channel: "call", settings: S });
+	assert.ok(!("date" in fm), "event_date already holds the date");
+	assert.equal(fm.contact, "[[ann]]", "an unquoted link is replaced");
+
+	assert.equal(fileUrl("/Users/me/My vault", "People/a#b"), "file:///Users/me/My%20vault/People/a%23b");
+	assert.equal(fileUrl("C:\\Users\\me\\vault", "People"), "file:///C:/Users/me/vault/People");
 });

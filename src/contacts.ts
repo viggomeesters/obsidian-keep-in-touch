@@ -38,6 +38,8 @@ export interface Settings {
 	properties: PropertyNames;
 	/** Added to every interaction note the plugin writes. */
 	extraProperties: Record<string, string>;
+	/** Path of a note to fill for each contact note instead of the built-in one; empty for the built-in. */
+	template: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		photo: "photo",
 	},
 	extraProperties: {},
+	template: "",
 };
 
 const KEY = /^[A-Za-z0-9_-]+$/;
@@ -134,6 +137,7 @@ export function normalizeSettings(data: unknown): Settings {
 			DEFAULT_SETTINGS.birthdayDays,
 		properties,
 		extraProperties: extra,
+		template: typeof raw.template === "string" ? cleanFolder(raw.template) : "",
 	};
 }
 
@@ -843,4 +847,69 @@ export function progressOf(contact: Contact, today: string): number | null {
 	if (contact.frequency === null) return null;
 	if (!contact.lastContact) return Infinity;
 	return Math.max(0, daysBetween(contact.lastContact, today)) / contact.frequency;
+}
+
+// ---- Templates ----------------------------------------------------------------
+
+export const TEMPLATE_KEYS = ["date", "time", "title", "name", "contact", "contactPath", "channel", "channelLabel", "note", "folder", "folderUrl"] as const;
+export type TemplateValues = Record<(typeof TEMPLATE_KEYS)[number], string>;
+
+/** The text with every {{key}} replaced; unknown keys stay as they are. */
+export function fillTemplate(template: string, values: TemplateValues): string {
+	const fill = (text: string, inYaml: boolean) =>
+		text
+			.split("\n")
+			.map((line) =>
+				line.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (match: string, key: string, at: number) => {
+					if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) return match;
+					const value = values[key as keyof TemplateValues];
+					return inYaml ? yamlInLine(value, line.slice(0, at)) : value;
+				}),
+			)
+			.join("\n");
+	// In the properties a value is written so it stays one valid YAML value.
+	const fm = /^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/.exec(template);
+	if (!fm) return fill(template, false);
+	return fm[1] + fill(fm[2], true) + fm[3] + fill(template.slice(fm[0].length), false);
+}
+
+/** A value for a placeholder in a YAML line: escaped inside quotes, else plain when safe, else double-quoted. */
+function yamlInLine(value: string, before: string): string {
+	let doubles = 0;
+	let singles = 0;
+	for (let i = 0; i < before.length; i++) {
+		if (before[i] === '"' && before[i - 1] !== "\\") doubles++;
+		if (before[i] === "'") singles++;
+	}
+	if (doubles % 2 === 1) return JSON.stringify(value).slice(1, -1);
+	if (singles % 2 === 1) return value.replace(/'/g, "''").replace(/\n/g, " ");
+	return /^[\w./-]+(?: [\w./-]+)*$/.test(value) && !/^(true|false|null|yes|no|on|off|~)$/i.test(value) ? value : JSON.stringify(value);
+}
+
+/**
+ * Fills in what the dashboard needs on a contact note made from a template:
+ * the date, the contact link and the channel, each only when missing, and the
+ * extra properties from the settings.
+ */
+export function completeInteraction(fm: Frontmatter, input: { date: string; link: string; channel: Channel; settings: Settings }): void {
+	const { settings } = input;
+	for (const [key, value] of Object.entries(settings.extraProperties)) if (!(key in fm)) fm[key] = value;
+	const hasDate = readDate(fm[settings.properties.interactionDate]) ?? readDate(fm.event_date) ?? readDate(fm.date);
+	if (!hasDate) fm[settings.properties.interactionDate] = input.date;
+	// The link must be a quoted wikilink, or Obsidian does not see it.
+	if (typeof fm.contact !== "string" || !fm.contact.includes("[[")) fm.contact = input.link;
+	if (!readChannel(fm.channel)) fm.channel = input.channel;
+}
+
+/** HH:MM of a local time. */
+export function clockTime(now: Date): string {
+	return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+/** A file:// address for an absolute path, with each part encoded (also on Windows). */
+export function fileUrl(base: string, folder: string): string {
+	const path = `${base}/${folder}`.replace(/\\/g, "/");
+	const parts = path.split("/").map((part, i) => (i === 0 && /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)));
+	const joined = parts.join("/");
+	return `file://${joined.startsWith("/") ? "" : "/"}${joined}`;
 }
