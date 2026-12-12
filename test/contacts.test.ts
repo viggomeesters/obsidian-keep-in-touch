@@ -20,6 +20,17 @@ import {
 	parseFrequency,
 	parseProperties,
 	parseUri,
+	parseAnniversaries,
+	photoOf,
+	occasionsInMonth,
+	upcomingOccasions,
+	describeYears,
+	monthDays,
+	shiftMonth,
+	weekdayOf,
+	initials,
+	colourIndex,
+	progressOf,
 	propertyNameError,
 	readDate,
 	recordContact,
@@ -50,6 +61,8 @@ function contact(over: Partial<Contact>): Contact {
 		ownFrequency: false,
 		birthday: null,
 		snoozedUntil: null,
+		anniversaries: [],
+		photo: null,
 		...over,
 	};
 }
@@ -470,4 +483,54 @@ test("limits and case", () => {
 	assert.ok(isContactPath("People/Ann/ann.md", "People"));
 	assert.ok(!isContactPath("people/people.md", "People".toLowerCase()));
 	assert.equal(interactionFolder("People/Ann/ann.md"), "People/Ann");
+});
+
+test("anniversaries", () => {
+	assert.deepEqual(parseAnniversaries(["2015-06-20 Wedding", "03-02: Met", { date: "2010-01-05", label: "Adopted Pip" }, "nonsense", 4]), [
+		{ year: 2015, month: 6, day: 20, label: "Wedding" },
+		{ year: null, month: 3, day: 2, label: "Met" },
+		{ year: 2010, month: 1, day: 5, label: "Adopted Pip" },
+	]);
+	assert.deepEqual(parseAnniversaries("2001-09-09"), [{ year: 2001, month: 9, day: 9, label: "Anniversary" }]);
+	assert.deepEqual(parseAnniversaries(undefined), []);
+
+	const c = toContact("People/ann/ann.md", { birthday: "1990-03-20", anniversaries: ["2015-03-20 Wedding", "2020-04-01 Moved"] }, S, null);
+	assert.deepEqual(c.anniversaries.map((a) => a.label), ["Birthday", "Wedding", "Moved"]);
+
+	const march = occasionsInMonth([c], "2026-03");
+	assert.deepEqual([...march.keys()], ["2026-03-20"]);
+	assert.deepEqual(march.get("2026-03-20")?.map((o) => [o.label, o.years]), [["Birthday", 36], ["Wedding", 11]]);
+	assert.equal(occasionsInMonth([c], "2026-02").size, 0);
+
+	assert.deepEqual(upcomingOccasions([c], TODAY, 30).map((o) => [o.label, o.inDays, o.years]), [["Birthday", 6, 36], ["Wedding", 6, 11], ["Moved", 18, 6]]);
+	assert.equal(describeYears({ label: "Birthday", years: 36 }), "turns 36");
+	assert.equal(describeYears({ label: "Wedding", years: 1 }), "1 year");
+	assert.equal(describeYears({ label: "Met", years: null }), "");
+});
+
+test("calendar helpers", () => {
+	assert.equal(monthDays("2026-02").length, 28);
+	assert.equal(monthDays("2028-02").length, 29);
+	assert.equal(shiftMonth("2026-12", 1), "2027-01");
+	assert.equal(shiftMonth("2026-01", -1), "2025-12");
+	assert.equal(weekdayOf("2026-12-14"), 0, "a Monday");
+	assert.equal(weekdayOf("2026-12-13"), 6, "a Sunday");
+});
+
+test("faces", () => {
+	assert.equal(initials("Ann de Vries"), "AV");
+	assert.equal(initials("Mila"), "M");
+	assert.equal(initials("  "), "?");
+	assert.equal(initials("Émile Zola"), "ÉZ");
+	assert.equal(colourIndex("Ann", 8), colourIndex("ann", 8));
+	assert.ok(colourIndex("Ann", 8) < 8);
+	assert.equal(photoOf("[[ann.jpg]]"), "ann.jpg");
+	assert.equal(photoOf("![[faces/ann.png|80]]"), "faces/ann.png");
+	assert.equal(photoOf("faces/ann.png"), "faces/ann.png");
+	assert.equal(photoOf("https://example.com/ann.png"), null, "no network");
+	assert.equal(photoOf(""), null);
+	assert.equal(progressOf(contact({}), TODAY), null);
+	assert.equal(progressOf(contact({ frequency: 30 }), TODAY), Infinity);
+	assert.equal(progressOf(contact({ frequency: 10, lastContact: "2026-03-09" }), TODAY), 0.5);
+	assert.equal(progressOf(contact({ frequency: 10, lastContact: "2026-02-22" }), TODAY), 2);
 });

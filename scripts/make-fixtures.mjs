@@ -35,6 +35,22 @@ const PEOPLE = [
 	["Fleur van Dam", null, null, null, true],
 ];
 
+// Other yearly dates, relative to today so the calendar always has something to show.
+const ANNIVERSARIES = {
+	"Mila Verbeek": [`2019-${monthDay(9)} Wedding`],
+	"Jonas Albers": [`2021-${monthDay(-4)} Met`],
+	"Eva Brandsma": [`2016-${monthDay(5)} Wedding`],
+	"Noor el Amrani": [`2023-${monthDay(21)} Moved to Utrecht`],
+	"Kenji Watanabe": [`${monthDay(14)} Adopted Miso the cat`],
+};
+
+// Abstract pictures (no real faces) to show the photo property.
+const PHOTOS = ["Eva Brandsma", "Kenji Watanabe", "Ravi Kapoor"];
+const avatar = (i) => {
+	const hues = [[200, 260], [20, 340], [140, 190]][i % 3];
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hues[0]},70%,60%)"/><stop offset="1" stop-color="hsl(${hues[1]},60%,40%)"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="60" cy="48" r="22" fill="rgba(255,255,255,.85)"/><ellipse cx="60" cy="112" rx="38" ry="30" fill="rgba(255,255,255,.85)"/></svg>\n`;
+};
+
 const NOTES = [
 	"Coffee near the station; talked about the new job.",
 	"Quick call about the weekend.",
@@ -61,6 +77,13 @@ PEOPLE.forEach(([name, frequency, ago, birthday, flat], i) => {
 	if (frequency) props.push(`contact_frequency: ${frequency}`);
 	if (ago !== null && i % 3 === 0) props.push(`last_contact: ${day(-ago)}`);
 	if (birthday) props.push(`birthday: "${birthday}"`);
+	const yearly = ANNIVERSARIES[name];
+	if (yearly) props.push("anniversaries:", ...yearly.map((a) => `  - "${a}"`));
+	if (PHOTOS.includes(name) && !flat) {
+		const file = `${s}.svg`;
+		if (write(join(dir, file), avatar(i))) written++;
+		props.push(`photo: "[[${file}]]"`);
+	}
 	const notePath = join(dir, `${flat ? name : s}.md`);
 	if (write(notePath, `---\n${props.join("\n")}\n---\n\n# ${name}\n\nMade-up person for testing Keep in Touch.\n`)) written++;
 	if (ago === null) return;

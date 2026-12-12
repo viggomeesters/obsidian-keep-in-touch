@@ -6,29 +6,57 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import {
+	BIRTHDAY,
 	CHANNEL_INFO,
+	colourIndex,
 	dateKey,
 	daysBetween,
 	describeFrequency,
+	describeYears,
+	initials,
+	monthDays,
 	needingContact,
+	occasionsInMonth,
+	progressOf,
 	relativeDays,
+	shiftMonth,
 	summarize,
 	summaryOf,
-	upcomingBirthdays,
+	upcomingOccasions,
+	weekdayOf,
 	type Contact,
 	type Due,
 	type Interaction,
+	type Occasion,
 } from "./contacts.ts";
 import type KeepInTouch from "./main.ts";
 import type { Snapshot } from "./main.ts";
 
 export const DASHBOARD_VIEW = "keep-in-touch-dashboard";
 
-export const SECTIONS = ["tiles", "due", "birthdays", "recent"] as const;
+export const SECTIONS = [
+	"tiles",
+	"due",
+	"calendar",
+	"birthdays",
+	"recent",
+] as const;
 export type Section = (typeof SECTIONS)[number];
+
+/** Other names a `show:` line may use. */
+const SECTION_ALIASES: Record<string, Section> = {
+	anniversaries: "birthdays",
+	upcoming: "birthdays",
+	people: "due",
+};
 
 /** How many interactions the recent list shows. */
 const RECENT = 10;
+/** Avatar colours, picked per name; the theme's own colours. */
+const FACE_TONES = 8;
+/** Colours for kinds of anniversary other than birthdays. */
+const KIND_TONES = 5;
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** The sections a `show:` line picks, in its order; null when there is no line or it names no known section. */
 export function pickedSections(source: string): Section[] | null {
@@ -41,8 +69,16 @@ export function pickedSections(source: string): Section[] | null {
 		.replace(/^show\s*:/i, "")
 		.split(",")
 		.map((s) => s.trim().toLowerCase())
+		.map((s) => SECTION_ALIASES[s] ?? s)
 		.filter((s): s is Section => (SECTIONS as readonly string[]).includes(s));
 	return picked.length ? [...new Set(picked)] : null;
+}
+
+/** The CSS class for an anniversary's kind: birthdays one colour, other labels one each. */
+export function kindClass(label: string): string {
+	return label === BIRTHDAY
+		? "kit-kind-birthday"
+		: `kit-kind-${colourIndex(label, KIND_TONES)}`;
 }
 
 /**
@@ -55,6 +91,9 @@ export class Dashboard {
 	private shownDay = "";
 	/** Bumped on every render, so a slow read of an older render never fills a newer one. */
 	private generation = 0;
+	/** The calendar's month (YYYY-MM) and selected day. */
+	private month: string;
+	private selected: string;
 
 	constructor(
 		private readonly plugin: KeepInTouch,
@@ -62,7 +101,11 @@ export class Dashboard {
 		private readonly sections: readonly Section[],
 		private readonly embedded: boolean,
 		private readonly withHeader = !embedded,
-	) {}
+	) {
+		const today = dateKey(new Date());
+		this.month = today.slice(0, 7);
+		this.selected = today;
+	}
 
 	start(): void {
 		this.unsubscribe = this.plugin.onChange(() => this.render());
@@ -87,6 +130,7 @@ export class Dashboard {
 		this.shownDay = today;
 		const { root } = this;
 		const scroll = root.scrollTop;
+		const focus = root.querySelector<HTMLElement>(":focus")?.dataset.focus;
 		root.empty();
 		root.addClass("kit-dashboard");
 		root.toggleClass("is-embedded", this.embedded);
@@ -98,10 +142,15 @@ export class Dashboard {
 		for (const section of this.sections) {
 			if (section === "tiles") this.tiles(root, snapshot, today);
 			if (section === "due") this.due(root, snapshot, today);
-			if (section === "birthdays") this.birthdays(root, snapshot, today);
+			if (section === "calendar") this.calendar(root, snapshot, today);
+			if (section === "birthdays") this.upcoming(root, snapshot, today);
 			if (section === "recent") this.recent(root, snapshot, today, generation);
 		}
 		root.scrollTop = scroll;
+		if (focus)
+			root
+				.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)
+				?.focus();
 	}
 
 	// ---- Header -----------------------------------------------------------
@@ -158,7 +207,7 @@ export class Dashboard {
 		this.tile(grid, "This week", s.thisWeek, "calendar-clock", "kit-tone-soon");
 		this.tile(
 			grid,
-			"Birthdays",
+			"Anniversaries",
 			s.birthdays,
 			"cake",
 			"kit-tone-birthday",
@@ -193,7 +242,7 @@ export class Dashboard {
 		if (note) tile.createDiv({ cls: "kit-tile-note", text: note });
 	}
 
-	// ---- Contact needed -----------------------------------------------------
+	// ---- Cards and faces ------------------------------------------------------
 
 	private card(root: HTMLElement, title: string, icon: string): HTMLElement {
 		const card = root.createDiv({ cls: "kit-card" });
@@ -209,6 +258,73 @@ export class Dashboard {
 		return card;
 	}
 
+	/** A round photo, or initials in the person's colour. */
+	private face(
+		parent: HTMLElement,
+		contact: Contact,
+		size: "s" | "m" | "l",
+	): HTMLElement {
+		const face = parent.createDiv({
+			cls: [
+				"kit-face",
+				`kit-face-${size}`,
+				`kit-face-tone-${colourIndex(contact.name, FACE_TONES)}`,
+			],
+			attr: { "aria-hidden": "true" },
+		});
+		const url = this.plugin.photoUrl(contact);
+		if (url) face.createEl("img", { attr: { src: url, alt: "" } });
+		else
+			face.createSpan({
+				cls: "kit-face-initials",
+				text: initials(contact.name),
+			});
+		return face;
+	}
+
+	/**
+	 * A face inside a ring that fills towards the next contact: green, orange
+	 * in the last week, red once due. Dashed when the last contact is unknown.
+	 */
+	private ringFace(
+		parent: HTMLElement,
+		contact: Contact,
+		due: Due,
+		today: string,
+	): void {
+		const progress = progressOf(contact, today);
+		const wrap = parent.createDiv({
+			cls: [
+				"kit-ring",
+				`kit-ring-${due.state}`,
+				...(progress === Infinity ? ["is-unknown"] : []),
+			],
+		});
+		const svg = wrap.createSvg("svg", {
+			attr: { viewBox: "0 0 72 72", "aria-hidden": "true" },
+		});
+		const r = 33;
+		const length = 2 * Math.PI * r;
+		svg.createSvg("circle", {
+			cls: "kit-ring-track",
+			attr: { cx: 36, cy: 36, r },
+		});
+		const filled = progress === null ? 0 : Math.min(1, progress);
+		svg.createSvg("circle", {
+			cls: "kit-ring-fill",
+			attr: {
+				cx: 36,
+				cy: 36,
+				r,
+				"stroke-dasharray": `${(length * filled).toFixed(1)} ${length.toFixed(1)}`,
+				transform: "rotate(-90 36 36)",
+			},
+		});
+		this.face(wrap, contact, "l");
+	}
+
+	// ---- Contact needed -----------------------------------------------------
+
 	private due(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const card = this.card(root, "Contact needed", "alarm-clock");
 		const rows = needingContact(snapshot.contacts, today);
@@ -221,23 +337,29 @@ export class Dashboard {
 			});
 			return;
 		}
-		const list = card.createDiv({ cls: "kit-list" });
+		const grid = card.createDiv({ cls: "kit-people" });
 		for (const { contact, due } of rows) {
-			const row = list.createDiv({ cls: "kit-row" });
-			const main = row.createDiv({ cls: "kit-row-main" });
-			this.nameLink(main, contact);
-			main.createDiv({
-				cls: "kit-row-meta",
+			const person = grid.createDiv({
+				cls: ["kit-person", `kit-person-${due.state}`],
+			});
+			this.ringFace(person, contact, due, today);
+			const body = person.createDiv({ cls: "kit-person-body" });
+			this.nameLink(body, contact);
+			body.createDiv({
+				cls: "kit-person-meta",
 				text: this.lastContactText(contact, today),
 			});
-			row.createSpan({
+			body.createSpan({
 				cls: ["kit-pill", `kit-pill-${due.state}`],
 				text: dueText(due),
 			});
-			const actions = row.createDiv({ cls: "kit-row-actions" });
+			const actions = person.createDiv({ cls: "kit-person-actions" });
 			const had = actions.createEl("button", {
 				cls: "kit-action",
-				attr: { "aria-label": `Log a contact with ${contact.name}` },
+				attr: {
+					"aria-label": `Log a contact with ${contact.name}`,
+					"data-focus": `had:${contact.path}`,
+				},
 			});
 			setIcon(had.createSpan({ attr: { "aria-hidden": "true" } }), "check");
 			had.createSpan({ cls: "kit-action-label", text: "Contact had" });
@@ -265,36 +387,184 @@ export class Dashboard {
 		return freq ? `${last} · ${freq}` : last;
 	}
 
-	// ---- Birthdays ----------------------------------------------------------
+	// ---- Calendar ---------------------------------------------------------------
 
-	private birthdays(
-		root: HTMLElement,
-		snapshot: Snapshot,
-		today: string,
+	private calendar(root: HTMLElement, snapshot: Snapshot, today: string): void {
+		const card = this.card(root, "Anniversaries", "calendar-heart");
+		card.addClass("kit-calendar");
+		const nav = card.createDiv({ cls: "kit-cal-nav" });
+		nav.createDiv({ cls: "kit-cal-month", text: monthName(this.month) });
+		const buttons = nav.createDiv({ cls: "kit-cal-buttons" });
+		const todayButton = buttons.createEl("button", {
+			cls: "kit-text-button",
+			text: "Today",
+			attr: { "data-focus": "cal:today" },
+		});
+		todayButton.addEventListener("click", () => {
+			this.month = today.slice(0, 7);
+			this.selected = today;
+			this.render();
+		});
+		this.navButton(buttons, "chevron-left", "Previous month", "cal:prev", () =>
+			this.setMonth(shiftMonth(this.month, -1)),
+		);
+		this.navButton(buttons, "chevron-right", "Next month", "cal:next", () =>
+			this.setMonth(shiftMonth(this.month, 1)),
+		);
+
+		const occasions = occasionsInMonth(snapshot.contacts, this.month);
+		const grid = card.createDiv({
+			cls: "kit-cal-grid",
+			attr: { role: "grid" },
+		});
+		for (const name of WEEKDAYS)
+			grid.createDiv({ cls: "kit-cal-weekday", text: name });
+		const days = monthDays(this.month);
+		for (let i = 0; i < weekdayOf(days[0]); i++)
+			grid.createDiv({ cls: "kit-cal-blank" });
+		for (const date of days) {
+			const items = occasions.get(date) ?? [];
+			const cell = grid.createEl("button", {
+				cls: [
+					"kit-cal-day",
+					...(date === today ? ["is-today"] : []),
+					...(date === this.selected ? ["is-selected"] : []),
+					...(items.length ? ["has-items"] : []),
+				],
+				attr: {
+					"aria-label": `${longDate(date)}${items.length ? `: ${items.map((o) => `${o.contact.name}, ${o.label.toLowerCase()}`).join("; ")}` : ""}`,
+					"aria-pressed": String(date === this.selected),
+					"data-focus": `day:${date}`,
+				},
+			});
+			cell.createDiv({
+				cls: "kit-cal-number",
+				text: String(Number(date.slice(8))),
+			});
+			if (items.length) {
+				const chips = cell.createDiv({ cls: "kit-cal-chips" });
+				for (const o of items.slice(0, 2)) {
+					const chip = chips.createDiv({ cls: ["kit-cal-chip", kindClass(o.label)] });
+					this.face(chip, o.contact, "s");
+					chip.createSpan({ cls: "kit-cal-chip-name", text: o.contact.name.split(/\s+/)[0] });
+				}
+				if (items.length > 2) chips.createSpan({ cls: "kit-cal-more", text: `+${items.length - 2}` });
+			}
+			cell.addEventListener("click", () => {
+				this.selected = date;
+				this.render();
+			});
+		}
+
+		this.legend(card, occasions);
+		this.dayPanel(
+			card,
+			occasions.get(this.selected) ?? [],
+			this.selected.startsWith(this.month) ? this.selected : null,
+		);
+	}
+
+	private navButton(
+		parent: HTMLElement,
+		icon: string,
+		label: string,
+		focus: string,
+		onClick: () => void,
 	): void {
+		const button = parent.createEl("button", {
+			cls: "clickable-icon kit-icon-button",
+			attr: { "aria-label": label, "data-focus": focus },
+		});
+		setIcon(button, icon);
+		button.addEventListener("click", onClick);
+	}
+
+	private setMonth(month: string): void {
+		this.month = month;
+		// Keep the selection inside the month shown.
+		if (!this.selected.startsWith(month)) this.selected = `${month}-01`;
+		this.render();
+	}
+
+	/** The kinds shown this month, each with its colour. */
+	private legend(card: HTMLElement, occasions: Map<string, Occasion[]>): void {
+		const labels = [
+			...new Set([...occasions.values()].flat().map((o) => o.label)),
+		].sort((a, b) =>
+			a === BIRTHDAY ? -1 : b === BIRTHDAY ? 1 : a.localeCompare(b),
+		);
+		if (!labels.length) {
+			card.createDiv({
+				cls: "kit-muted kit-cal-note",
+				text: "No anniversaries this month.",
+			});
+			return;
+		}
+		const legend = card.createDiv({ cls: "kit-legend" });
+		for (const label of labels) {
+			const item = legend.createSpan({ cls: "kit-legend-item" });
+			item.createSpan({ cls: ["kit-legend-dot", kindClass(label)] });
+			item.createSpan({ text: label });
+		}
+	}
+
+	private dayPanel(
+		card: HTMLElement,
+		items: Occasion[],
+		date: string | null,
+	): void {
+		if (!date) return;
+		const panel = card.createDiv({ cls: "kit-day" });
+		panel.createDiv({ cls: "kit-day-title", text: longDate(date) });
+		if (!items.length) {
+			panel.createDiv({ cls: "kit-muted", text: "Nothing on this day." });
+			return;
+		}
+		for (const o of items) this.occasionRow(panel, o, null);
+	}
+
+	private occasionRow(
+		parent: HTMLElement,
+		o: Occasion,
+		inDays: number | null,
+	): void {
+		const row = parent.createDiv({
+			cls: ["kit-row", ...(inDays === 0 ? ["is-today"] : [])],
+		});
+		const face = this.face(row, o.contact, "m");
+		face.addClass("kit-face-kind", kindClass(o.label));
+		const main = row.createDiv({ cls: "kit-row-main" });
+		this.nameLink(main, o.contact);
+		const years = describeYears(o);
+		main.createDiv({
+			cls: "kit-row-meta",
+			text: [o.label, inDays === null ? "" : longDate(o.date), years]
+				.filter(Boolean)
+				.join(" · "),
+		});
+		if (inDays !== null) {
+			row.createSpan({
+				cls: ["kit-pill", inDays === 0 ? "kit-pill-birthday" : "kit-pill-ok"],
+				text: inDays === 0 ? "Today" : relativeDays(inDays),
+			});
+		}
+	}
+
+	// ---- Upcoming anniversaries -----------------------------------------------
+
+	private upcoming(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const days = this.plugin.settings.birthdayDays;
-		const card = this.card(root, `Birthdays in the next ${days} days`, "cake");
-		const rows = upcomingBirthdays(snapshot.contacts, today, days);
+		const card = this.card(root, `Coming up in the next ${days} days`, "cake");
+		const rows = upcomingOccasions(snapshot.contacts, today, days);
 		if (!rows.length) {
-			card.createDiv({ cls: "kit-muted", text: "No birthdays coming up." });
+			card.createDiv({
+				cls: "kit-muted",
+				text: "No birthdays or anniversaries coming up.",
+			});
 			return;
 		}
 		const list = card.createDiv({ cls: "kit-list" });
-		for (const b of rows) {
-			const row = list.createDiv({
-				cls: ["kit-row", ...(b.inDays === 0 ? ["is-today"] : [])],
-			});
-			const main = row.createDiv({ cls: "kit-row-main" });
-			this.nameLink(main, b.contact);
-			main.createDiv({
-				cls: "kit-row-meta",
-				text: `${longDate(b.date)}${b.age !== null ? ` · turns ${b.age}` : ""}`,
-			});
-			row.createSpan({
-				cls: ["kit-pill", b.inDays === 0 ? "kit-pill-birthday" : "kit-pill-ok"],
-				text: b.inDays === 0 ? "Today" : relativeDays(b.inDays),
-			});
-		}
+		for (const o of rows) this.occasionRow(list, o, o.inDays);
 	}
 
 	// ---- Recent interactions ------------------------------------------------
@@ -318,18 +588,21 @@ export class Dashboard {
 		const list = card.createDiv({ cls: "kit-list" });
 		for (const item of items) {
 			const row = list.createDiv({ cls: "kit-row" });
-			const icon = row.createSpan({
-				cls: "kit-row-icon",
-				attr: { "aria-hidden": "true" },
-			});
-			setIcon(
-				icon,
-				item.channel ? CHANNEL_INFO[item.channel].icon : "message-square",
-			);
-			const main = row.createDiv({ cls: "kit-row-main" });
 			const contact = item.contactPath
 				? byPath.get(item.contactPath)
 				: undefined;
+			const faceWrap = row.createDiv({ cls: "kit-row-face" });
+			if (contact) this.face(faceWrap, contact, "m");
+			else faceWrap.createDiv({ cls: "kit-face kit-face-m kit-face-tone-0" });
+			const badge = faceWrap.createSpan({
+				cls: "kit-channel",
+				attr: { "aria-hidden": "true" },
+			});
+			setIcon(
+				badge,
+				item.channel ? CHANNEL_INFO[item.channel].icon : "message-square",
+			);
+			const main = row.createDiv({ cls: "kit-row-main" });
 			const name = main.createDiv({ cls: "kit-row-name" });
 			const link = name.createEl("a", {
 				cls: "kit-link",
@@ -431,7 +704,7 @@ export class DashboardView extends ItemView {
 	}
 }
 
-/** A `keep-in-touch` code block; `show: due, birthdays` picks sections, in that order. */
+/** A `keep-in-touch` code block; `show: due, calendar` picks sections, in that order. */
 export class DashboardBlock extends MarkdownRenderChild {
 	private dashboard: Dashboard;
 
@@ -476,6 +749,11 @@ const MONTHS = [
 /** "14 March 2026". */
 export function longDate(key: string): string {
 	return `${Number(key.slice(8, 10))} ${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
+}
+
+/** "March 2026". */
+export function monthName(month: string): string {
+	return `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 }
 
 export function dueText(due: Due): string {

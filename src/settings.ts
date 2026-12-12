@@ -44,6 +44,16 @@ const PROPERTY_ROWS: {
 		desc: "YYYY-MM-DD, or MM-DD when the year is unknown.",
 	},
 	{
+		key: "anniversaries",
+		name: "Anniversaries",
+		desc: "Other yearly dates, as a list: 2015-06-20 Wedding, or 06-20 Wedding without the year.",
+	},
+	{
+		key: "photo",
+		name: "Photo",
+		desc: "A picture in the vault for the person's avatar, as a link ([[ann.jpg]]) or a path. Without one the avatar shows initials.",
+	},
+	{
 		key: "snooze",
 		name: "Hidden until",
 		desc: "Set by Later; the person is hidden from Contact needed until this date.",
