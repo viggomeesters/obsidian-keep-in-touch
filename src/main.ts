@@ -1,5 +1,414 @@
-import { Plugin } from "obsidian";
+import {
+	Notice,
+	normalizePath,
+	Plugin,
+	TFile,
+	TFolder,
+	type ObsidianProtocolData,
+} from "obsidian";
+import {
+	dateKey,
+	findContact,
+	interactionFolder,
+	interactionName,
+	interactionNote,
+	isContactPath,
+	normalizeSettings,
+	parseUri,
+	readChannel,
+	readDate,
+	recordContact,
+	setFrequency,
+	snooze,
+	toContact,
+	CHANNEL_INFO,
+	type Channel,
+	type Contact,
+	type Frontmatter,
+	type Interaction,
+	type Settings,
+} from "./contacts.ts";
+import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
+import { ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
+import { KeepInTouchSettingTab } from "./settings.ts";
+
+export const URI_ACTION = "keep-in-touch";
+
+/** Everything the dashboard needs, read once from the metadata cache. */
+export interface Snapshot {
+	contacts: Contact[];
+	/** Newest first. */
+	interactions: Interaction[];
+}
 
 export default class KeepInTouch extends Plugin {
-	onload(): void {}
+	settings: Settings = normalizeSettings(undefined);
+
+	async onload(): Promise<void> {
+		this.settings = normalizeSettings(await this.loadData());
+
+		this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this));
+		this.registerMarkdownCodeBlockProcessor(
+			"keep-in-touch",
+			(source, el, ctx) => {
+				ctx.addChild(new DashboardBlock(this, el, source));
+			},
+		);
+		this.addRibbonIcon(
+			"users",
+			"Open keep in touch",
+			() => void this.openDashboard(),
+		);
+		this.addCommand({
+			id: "open-dashboard",
+			name: "Open dashboard",
+			callback: () => void this.openDashboard(),
+		});
+		this.addCommand({
+			id: "log-contact",
+			name: "Log a contact",
+			callback: () => this.logFromActive(),
+		});
+		this.addCommand({
+			id: "set-frequency",
+			name: "Set contact frequency for this contact",
+			checkCallback: (checking) =>
+				this.withActiveContact(checking, (c) => this.openFrequency(c)),
+		});
+		this.addCommand({
+			id: "snooze",
+			name: "Remind me later about this contact",
+			checkCallback: (checking) =>
+				this.withActiveContact(checking, (c) => void this.snoozeContact(c)),
+		});
+		this.registerObsidianProtocolHandler(
+			URI_ACTION,
+			(params) => void this.handleUri(params),
+		);
+		this.addSettingTab(new KeepInTouchSettingTab(this.app, this));
+		this.watch();
+	}
+
+	onunload(): void {
+		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.timer = null;
+		this.listeners.clear();
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
+		this.notify();
+	}
+
+	async onExternalSettingsChange(): Promise<void> {
+		this.settings = normalizeSettings(await this.loadData());
+		this.notify();
+	}
+
+	/** Opens the dashboard, reusing an open one. */
+	async openDashboard(): Promise<void> {
+		const { workspace } = this.app;
+		const leaf =
+			workspace.getLeavesOfType(DASHBOARD_VIEW)[0] ?? workspace.getLeaf("tab");
+		await leaf.setViewState({ type: DASHBOARD_VIEW, active: true });
+		await workspace.revealLeaf(leaf);
+	}
+
+	// ---- Reading ----------------------------------------------------------
+
+	private folder(): string {
+		return normalizePath(this.settings.folder);
+	}
+
+	private inFolder(path: string): boolean {
+		const folder = this.folder();
+		return folder === "/" || path.startsWith(`${folder}/`);
+	}
+
+	private frontmatter(file: TFile): Frontmatter {
+		return {
+			...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}),
+		};
+	}
+
+	/** The contact a note's `contact` property links to, if it resolves to a contact. */
+	private linkedContact(file: TFile): string | null {
+		const cache = this.app.metadataCache.getFileCache(file);
+		const link = cache?.frontmatterLinks?.find((l) => l.key === "contact");
+		if (!link) return null;
+		const target = this.app.metadataCache.getFirstLinkpathDest(
+			link.link.split("#")[0],
+			file.path,
+		);
+		return target && isContactPath(target.path, this.folder())
+			? target.path
+			: null;
+	}
+
+	/** Contacts and interaction notes in the contacts folder. */
+	snapshot(): Snapshot {
+		const folder = this.folder();
+		const contactFiles: TFile[] = [];
+		const interactions: Interaction[] = [];
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			if (!this.inFolder(file.path)) continue;
+			if (isContactPath(file.path, folder)) {
+				contactFiles.push(file);
+				continue;
+			}
+			const fm = this.frontmatter(file);
+			if (!("contact" in fm)) continue;
+			const date =
+				readDate(fm[this.settings.properties.interactionDate]) ??
+				readDate(fm.event_date) ??
+				readDate(fm.date);
+			if (!date) continue;
+			interactions.push({
+				path: file.path,
+				date,
+				contactPath: this.linkedContact(file),
+				channel: readChannel(fm.channel),
+				summary: "",
+			});
+		}
+		const latest = new Map<string, string>();
+		for (const i of interactions) {
+			if (i.contactPath && (latest.get(i.contactPath) ?? "") < i.date)
+				latest.set(i.contactPath, i.date);
+		}
+		const contacts = contactFiles
+			.map((file) =>
+				toContact(
+					file.path,
+					this.frontmatter(file),
+					this.settings,
+					latest.get(file.path) ?? null,
+				),
+			)
+			.sort((a, b) => a.name.localeCompare(b.name));
+		interactions.sort(
+			(a, b) => b.date.localeCompare(a.date) || b.path.localeCompare(a.path),
+		);
+		return { contacts, interactions };
+	}
+
+	contactFile(path: string): TFile | null {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		return file instanceof TFile ? file : null;
+	}
+
+	/** The contact shown in the active editor, if it is one. */
+	activeContact(): Contact | null {
+		const file = this.app.workspace.getActiveFile();
+		if (!file || !isContactPath(file.path, this.folder())) return null;
+		return this.snapshot().contacts.find((c) => c.path === file.path) ?? null;
+	}
+
+	private withActiveContact(
+		checking: boolean,
+		run: (contact: Contact) => void,
+	): boolean {
+		const contact = this.activeContact();
+		if (!contact) return false;
+		if (!checking) run(contact);
+		return true;
+	}
+
+	// ---- Actions ----------------------------------------------------------
+
+	/** Log a contact for the active contact note, or pick one first. */
+	logFromActive(): void {
+		const contact = this.activeContact();
+		if (contact) this.openLog(contact);
+		else this.pickContact((c) => this.openLog(c));
+	}
+
+	pickContact(then: (contact: Contact) => void): void {
+		const { contacts } = this.snapshot();
+		if (!contacts.length) {
+			new Notice(
+				`Keep in touch: no contacts in "${this.settings.folder}". Choose the folder in the settings.`,
+			);
+			return;
+		}
+		new ContactSuggest(this.app, contacts, then).open();
+	}
+
+	openLog(contact: Contact): void {
+		new LogModal(this.app, this, contact).open();
+	}
+
+	openFrequency(contact: Contact): void {
+		new FrequencyModal(this.app, this, contact).open();
+	}
+
+	/** Writes run one after the other, so a double tap or a second link never loses another. */
+	private writes: Promise<unknown> = Promise.resolve();
+
+	private queue<T>(task: () => Promise<T>): Promise<T> {
+		const run = this.writes.then(task);
+		this.writes = run.catch(() => undefined);
+		return run;
+	}
+
+	private async changeContact(
+		contact: Contact,
+		change: (fm: Frontmatter) => void,
+	): Promise<void> {
+		const file = this.contactFile(contact.path);
+		if (!file) throw new Error(`${contact.path} no longer exists.`);
+		await this.app.fileManager.processFrontMatter(file, change);
+	}
+
+	/** Creates the interaction note and moves the contact's last contact forward. Returns the new note's path. */
+	logContact(
+		contact: Contact,
+		channel: Channel,
+		date: string,
+		note: string,
+	): Promise<string> {
+		return this.queue(async () => {
+			const file = this.contactFile(contact.path);
+			if (!file) throw new Error(`${contact.path} no longer exists.`);
+			const parent = interactionFolder(contact.path);
+			const exists = (name: string) =>
+				this.app.vault.getAbstractFileByPath(
+					normalizePath(`${parent}/${name}`),
+				) !== null;
+			const name = interactionName(date, contact.slug, exists);
+			const folder = normalizePath(`${parent}/${name}`);
+			const path = normalizePath(`${folder}/${name}.md`);
+			await this.ensureFolder(folder);
+			const link = this.app.fileManager.generateMarkdownLink(file, path);
+			await this.app.vault.create(
+				path,
+				interactionNote({
+					date,
+					channel,
+					link,
+					name: contact.name,
+					note,
+					settings: this.settings,
+				}),
+			);
+			await this.changeContact(contact, (fm) =>
+				recordContact(fm, date, this.settings),
+			);
+			return path;
+		});
+	}
+
+	setContactFrequency(contact: Contact, days: number | null): Promise<void> {
+		return this.queue(() =>
+			this.changeContact(contact, (fm) =>
+				setFrequency(fm, days, this.settings),
+			),
+		);
+	}
+
+	async snoozeContact(contact: Contact): Promise<void> {
+		try {
+			let until = "";
+			await this.queue(() =>
+				this.changeContact(
+					contact,
+					(fm) => (until = snooze(fm, dateKey(new Date()), this.settings)),
+				),
+			);
+			new Notice(`${contact.name}: reminder hidden until ${until}.`);
+		} catch (error) {
+			console.error("Keep in touch: could not snooze", error);
+			new Notice(
+				`Keep in touch: could not update ${contact.name}. Nothing was changed.`,
+			);
+		}
+	}
+
+	private async ensureFolder(path: string): Promise<void> {
+		const parts = path.split("/");
+		for (let i = 1; i <= parts.length; i++) {
+			const sub = parts.slice(0, i).join("/");
+			const existing = this.app.vault.getAbstractFileByPath(sub);
+			if (existing instanceof TFolder) continue;
+			if (existing) throw new Error(`${sub} is a file, not a folder.`);
+			try {
+				await this.app.vault.createFolder(sub);
+			} catch (error) {
+				// Created meanwhile (sync, another device) is fine; anything else is not.
+				if (!(this.app.vault.getAbstractFileByPath(sub) instanceof TFolder))
+					throw error;
+			}
+		}
+	}
+
+	private async handleUri(params: ObsidianProtocolData): Promise<void> {
+		const action = parseUri(params, dateKey(new Date()));
+		if (action.kind === "error") {
+			new Notice(`Keep in touch: ${action.message}`);
+			return;
+		}
+		if (action.kind === "dashboard") {
+			await this.openDashboard();
+			return;
+		}
+		const contact = findContact(this.snapshot().contacts, action.contact);
+		if (!contact) {
+			new Notice(
+				`Keep in touch: no single contact matches "${action.contact}".`,
+			);
+			return;
+		}
+		if (action.kind === "open") {
+			this.openLog(contact);
+			return;
+		}
+		try {
+			await this.logContact(contact, action.channel, action.date, action.note);
+			new Notice(
+				`Contact saved: ${contact.name} (${CHANNEL_INFO[action.channel].label.toLowerCase()}, ${action.date}).`,
+			);
+		} catch (error) {
+			console.error("Keep in touch: could not save", error);
+			new Notice(
+				`Keep in touch: could not save the contact with ${contact.name}.`,
+			);
+		}
+	}
+
+	// ---- Change notifications -------------------------------------------
+
+	private listeners = new Set<() => void>();
+	private timer: number | null = null;
+
+	/** Calls `listener` (debounced) whenever a note in the contacts folder changes; returns an unsubscribe. */
+	onChange(listener: () => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	private notify(): void {
+		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.timer = window.setTimeout(() => {
+			this.timer = null;
+			for (const listener of this.listeners) listener();
+		}, 150);
+	}
+
+	private watch(): void {
+		const check = (path: string) => {
+			if (this.inFolder(path)) this.notify();
+		};
+		this.registerEvent(
+			this.app.metadataCache.on("changed", (file) => check(file.path)),
+		);
+		this.registerEvent(this.app.vault.on("delete", (file) => check(file.path)));
+		this.registerEvent(
+			this.app.vault.on("rename", (file, oldPath) => {
+				check(file.path);
+				check(oldPath);
+			}),
+		);
+		// A dashboard restored at startup may draw before the vault is indexed.
+		this.app.workspace.onLayoutReady(() => this.notify());
+	}
 }
