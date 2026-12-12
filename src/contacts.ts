@@ -913,3 +913,79 @@ export function fileUrl(base: string, folder: string): string {
 	const joined = parts.join("/");
 	return `file://${joined.startsWith("/") ? "" : "/"}${joined}`;
 }
+
+// ---- Minimal frontmatter edits ------------------------------------------------
+
+/** A property value as one YAML scalar, in the quote style of the value it replaces. */
+function scalar(value: string | number, previous: string | null): string {
+	if (typeof value === "number") return String(value);
+	const quote = previous?.trim()[0];
+	if (quote === "'") return `'${value.replace(/'/g, "''")}'`;
+	if (quote === '"') return JSON.stringify(value);
+	// Plain only when YAML cannot read it as anything else.
+	const plain = /^\d{4}-\d{2}-\d{2}$/.test(value) || (/^[A-Za-z_][\w./-]*$/.test(value) && !/^(true|false|null|yes|no|on|off)$/i.test(value));
+	return plain ? value : JSON.stringify(value);
+}
+
+const OPEN = /^---[ \t]*$/;
+const CLOSE = /^(?:---|\.\.\.)[ \t]*$/;
+
+/**
+ * The note with only the named top-level properties changed: a value replaces
+ * that property's line (and any indented lines under it), null removes it, a
+ * missing property is added before the closing ---. Every other byte stays.
+ */
+export function setProperties(content: string, changes: Record<string, string | number | null>): string {
+	const bom = content.startsWith("\uFEFF") ? "\uFEFF" : "";
+	const text = content.slice(bom.length);
+	const eol = text.includes("\r\n") ? "\r\n" : "\n";
+	const lines = text.split(eol);
+	const end = OPEN.test(lines[0]) ? lines.findIndex((l, i) => i > 0 && CLOSE.test(l)) : -1;
+	if (end === -1) {
+		const added = Object.entries(changes).filter((e): e is [string, string | number] => e[1] !== null);
+		if (!added.length) return content;
+		return bom + ["---", ...added.map(([k, v]) => `${k}: ${scalar(v, null)}`), "---", ""].join(eol) + text;
+	}
+	const head = lines.slice(1, end);
+	const continues = (i: number) => i < head.length && (/^[ \t]+\S/.test(head[i]) || head[i].startsWith("- "));
+	for (const [key, value] of Object.entries(changes)) {
+		const match = new RegExp(`^(["']?)${key}\\1[ \\t]*:`);
+		const at = head.findIndex((l) => match.test(l));
+		if (at === -1) {
+			if (value !== null) head.push(`${key}: ${scalar(value, null)}`);
+			continue;
+		}
+		// The property's own block: its line and the indented or list lines under it,
+		// with blank lines only when more of the block follows them.
+		let stop = at + 1;
+		for (;;) {
+			if (continues(stop)) stop++;
+			else {
+				let next = stop;
+				while (next < head.length && head[next].trim() === "") next++;
+				if (next > stop && continues(next)) stop = next;
+				else break;
+			}
+		}
+		const line = head[at];
+		const previous = line.slice(line.indexOf(":") + 1);
+		// A trailing comment stays, unless the old value was quoted (a # may sit inside the quotes).
+		const comment = /^\s*["']/.test(previous) ? "" : (/\s#.*$/.exec(previous)?.[0] ?? "");
+		if (value === null) head.splice(at, stop - at);
+		else head.splice(at, stop - at, `${line.slice(0, line.indexOf(":") + 1)} ${scalar(value, previous)}${comment}`);
+	}
+	return bom + [lines[0], ...head, ...lines.slice(end)].join(eol);
+}
+
+/** The plugin's own properties whose value differs between two readings of a note's properties. */
+export function ownChanges(before: Frontmatter, after: Frontmatter, settings: Settings): Record<string, string | number | null> {
+	const p = settings.properties;
+	const out: Record<string, string | number | null> = {};
+	for (const key of [p.lastContact, p.frequency, p.snooze]) {
+		const a = before[key];
+		const b = after[key];
+		if (JSON.stringify(a) === JSON.stringify(b)) continue;
+		out[key] = b === undefined || b === null ? null : typeof b === "number" || typeof b === "string" ? b : JSON.stringify(b);
+	}
+	return out;
+}

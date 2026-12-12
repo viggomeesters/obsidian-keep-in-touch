@@ -28,6 +28,8 @@ import {
 	clockTime,
 	completeInteraction,
 	fillTemplate,
+	ownChanges,
+	setProperties,
 	fileUrl,
 	type Channel,
 	type Contact,
@@ -281,7 +283,16 @@ export default class KeepInTouch extends Plugin {
 	): Promise<void> {
 		const file = this.contactFile(contact.path);
 		if (!file) throw new Error(`${contact.path} no longer exists.`);
-		await this.app.fileManager.processFrontMatter(file, change);
+		// Only the plugin's own lines change; the rest of the note stays byte for byte.
+		await this.app.vault.process(file, (content) => {
+			const info = getFrontMatterInfo(content);
+			const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
+			const before: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
+			const after: Frontmatter = { ...before };
+			change(after);
+			const edits = ownChanges(before, after, this.settings);
+			return Object.keys(edits).length ? setProperties(content, edits) : content;
+		});
 	}
 
 	/** Creates the interaction note and moves the contact's last contact forward. Returns the new note's path. */
