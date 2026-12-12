@@ -2,13 +2,16 @@
 
 A personal relationship manager for Obsidian. See at a glance who you have not spoken to in a while and whose birthday is coming up, and log a contact in a few taps. Every person stays a plain Markdown note you own; every contact you log becomes a small note of its own.
 
-![The dashboard in a dark theme: four tiles and cards for the people who need contact, each with an avatar in a ring that fills towards the next contact](docs/images/dashboard-dark.png)
+![The dashboard in a dark theme: four tiles, Contact needed as bars with a birthday of today on top, and the People wall with coloured cards](docs/images/dashboard-dark.png)
 
 > Work in progress, not yet in the community catalog. Tested on desktop (macOS). Screenshots use made-up people.
 
 ## What it does
 
-- **Dashboard.** Click the people icon in the ribbon (or run **Keep in Touch: Open dashboard**). Four tiles show who needs contact now, who is due this week, anniversaries in the next 30 days and how many people you follow. Below: *Contact needed* as cards, the *Anniversaries* calendar, *Coming up* and *Recent contacts*.
+- **Dashboard.** Click the people icon in the ribbon (or run **Keep in Touch: Open dashboard**). Four tiles show who needs contact now, who is due this week, anniversaries in the next 30 days and how many people you follow. Below: *Contact needed*, *People*, the *Anniversaries* calendar, *Coming up* and *Recent contacts*.
+- **Contact needed.** One bar per thing to do today: a birthday or other anniversary of today on top (so you congratulate that day), then everyone due, the longest overdue first.
+- **People.** Everyone you follow as a card, always in the same order (most frequent contact first): green when fine, orange when due within a week, red when they need contact.
+- **Anniversary pop-up.** On the day of a birthday or anniversary, Obsidian shows it when it opens, once a day, even without the dashboard open. Turn it off in the settings, or run **Show today's anniversaries**.
 - **Faces and rings.** Each person gets an avatar: their photo, or initials in their own colour. A ring around it fills as the next contact comes closer, turns orange in the last week and red when you are overdue; dashed when you have no contact on record.
 - **Anniversary calendar.** A month view of birthdays and your own yearly dates (a wedding, the day you met, a pet's adoption), one colour per kind. Click a day to see who and how many years.
 - **Contact had.** One click on a person opens a small window: choose Chat, Call, In person or Other, the day (today by default) and an optional note. Saving creates one note for that contact and moves the person's last contact forward.
@@ -88,6 +91,8 @@ In the properties, each value is written so the YAML stays valid (quoted where n
 
 ## Anniversary calendar
 
+![The anniversary pop-up: a birthday today with a Congratulated button](docs/images/anniversary-popup.png)
+
 ![The anniversary calendar for December: chips with a face and first name on each day, a legend of kinds and the selected day below](docs/images/calendar.png)
 
 Arrows move a month; *Today* jumps back. Anniversaries come from `birthday` and the `anniversaries` list on each person's note. A date without a year shows no age.
@@ -100,7 +105,7 @@ show: tiles, due
 ```
 ````
 
-Sections: `tiles`, `due`, `calendar`, `birthdays` (coming up), `recent`, in the order you write them. Without a `show:` line the block shows the whole dashboard.
+Sections: `tiles`, `due`, `people`, `calendar`, `birthdays` (coming up), `recent`, in the order you write them. Without a `show:` line the block shows the whole dashboard.
 
 ![The dashboard embedded in a weekly review note: tiles and Contact needed](docs/images/embed.png)
 
@@ -112,6 +117,7 @@ Sections: `tiles`, `due`, `calendar`, `birthdays` (coming up), `recent`, in the 
 | Log a contact | For the open person's note, or pick someone first. |
 | Set contact frequency for this contact | On a person's note. |
 | Remind me later about this contact | On a person's note; hides them from *Contact needed* for a week. |
+| Show today's anniversaries | The anniversary pop-up, on request. |
 
 ## Links
 
@@ -133,6 +139,7 @@ obsidian://keep-in-touch?contact=ann&channel=chat&note=Sent%20the%20recipe&date=
 | Contacts folder | `People` |
 | Default frequency | empty: only people with their own frequency are followed |
 | Later | 7 days |
+| Anniversary pop-up | on |
 | Birthdays ahead | 30 days |
 | Property names | `last_contact`, `contact_frequency`, `birthday`, `anniversaries`, `photo`, `contact_snooze_until`, and `date` on contact notes |
 | Extra properties for contact notes | none |

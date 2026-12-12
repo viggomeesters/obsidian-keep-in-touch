@@ -40,6 +40,8 @@ export interface Settings {
 	extraProperties: Record<string, string>;
 	/** Path of a note to fill for each contact note instead of the built-in one; empty for the built-in. */
 	template: string;
+	/** Show a pop-up on the day of an anniversary, once per day on this device. */
+	anniversaryReminder: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -58,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	},
 	extraProperties: {},
 	template: "",
+	anniversaryReminder: true,
 };
 
 const KEY = /^[A-Za-z0-9_-]+$/;
@@ -138,6 +141,7 @@ export function normalizeSettings(data: unknown): Settings {
 		properties,
 		extraProperties: extra,
 		template: typeof raw.template === "string" ? cleanFolder(raw.template) : "",
+		anniversaryReminder: raw.anniversaryReminder !== false,
 	};
 }
 
@@ -988,4 +992,57 @@ export function ownChanges(before: Frontmatter, after: Frontmatter, settings: Se
 		out[key] = b === undefined || b === null ? null : typeof b === "number" || typeof b === "string" ? b : JSON.stringify(b);
 	}
 	return out;
+}
+
+// ---- Action items and the people wall -------------------------------------------
+
+export type ActionItem =
+	| { kind: "occasion"; contact: Contact; occasion: Occasion }
+	| { kind: "contact"; contact: Contact; due: Due };
+
+/**
+ * What needs doing today: anniversaries of today first (until a contact with
+ * that person is logged today), then everyone due, the longest overdue first.
+ * Someone without a known last contact counts as overdue the longest.
+ */
+export function actionItems(contacts: Contact[], today: string): ActionItem[] {
+	const occasions: ActionItem[] = (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? [])
+		.filter((o) => o.contact.lastContact !== today)
+		.map((occasion) => ({ kind: "occasion", contact: occasion.contact, occasion }));
+	// Someone with an anniversary today has one bar: congratulating is the contact.
+	const celebrating = new Set(occasions.map((o) => o.contact.path));
+	const due: ActionItem[] = contacts
+		.filter((contact) => !celebrating.has(contact.path))
+		.map((contact) => ({ contact, due: dueOf(contact, today) }))
+		.filter(({ due }) => due.state === "overdue" || due.state === "due")
+		.sort((a, b) => (a.due.inDays ?? -Infinity) - (b.due.inDays ?? -Infinity) || a.contact.name.localeCompare(b.contact.name))
+		.map(({ contact, due }) => ({ kind: "contact", contact, due }));
+	return [...occasions, ...due];
+}
+
+/** Everyone followed, in a fixed order: the most frequent contact first, then by name. */
+export function peopleWall(contacts: Contact[]): Contact[] {
+	return contacts
+		.filter((c) => c.frequency !== null)
+		.sort((a, b) => (a.frequency ?? 0) - (b.frequency ?? 0) || a.name.localeCompare(b.name));
+}
+
+/** Green, orange or red for a followed person; grey while hidden by Later. */
+export type Health = "ok" | "soon" | "neglected" | "snoozed";
+
+export function healthOf(due: Due): Health {
+	if (due.state === "snoozed") return "snoozed";
+	if (due.state === "overdue" || due.state === "due") return "neglected";
+	if (due.state === "upcoming") return "soon";
+	return "ok";
+}
+
+/** Today's anniversaries that still need congratulating (no contact logged with that person today). */
+export function todaysOccasions(contacts: Contact[], today: string): Occasion[] {
+	return (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? []).filter((o) => o.contact.lastContact !== today);
+}
+
+/** The CSS class for an anniversary's kind: birthdays one colour, other labels one of five. */
+export function kindClass(label: string): string {
+	return label === BIRTHDAY ? "kit-kind-birthday" : `kit-kind-${colourIndex(label, 5)}`;
 }

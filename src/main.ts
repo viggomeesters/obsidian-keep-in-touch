@@ -28,6 +28,7 @@ import {
 	clockTime,
 	completeInteraction,
 	fillTemplate,
+	todaysOccasions,
 	ownChanges,
 	setProperties,
 	fileUrl,
@@ -39,7 +40,7 @@ import {
 	type TemplateValues,
 } from "./contacts.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
-import { ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
+import { AnniversaryModal, ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
 import { KeepInTouchSettingTab } from "./settings.ts";
 import { PartialSave, saveFailure } from "./errors.ts";
 
@@ -57,6 +58,7 @@ export interface Snapshot {
 }
 
 export default class KeepInTouch extends Plugin {
+	private unloaded = false;
 	settings: Settings = normalizeSettings(undefined);
 
 	async onload(): Promise<void> {
@@ -101,10 +103,31 @@ export default class KeepInTouch extends Plugin {
 			(params) => void this.handleUri(params),
 		);
 		this.addSettingTab(new KeepInTouchSettingTab(this.app, this));
+		this.addCommand({ id: "anniversaries-today", name: "Show today's anniversaries", callback: () => this.showAnniversaries(true) });
 		this.watch();
+		// Once the vault is indexed, and again when the day turns while Obsidian stays open.
+		// After the first full index, so a partly read vault never marks the day as shown.
+		this.app.workspace.onLayoutReady(() => void this.nextIndex(8000).then(() => this.showAnniversaries(false)));
+		this.registerInterval(window.setInterval(() => this.showAnniversaries(false), 30 * 60_000));
+	}
+
+	/** Shows today's anniversaries: on request always, else once per day on this device when the setting is on. */
+	showAnniversaries(asked: boolean): void {
+		const today = dateKey(new Date());
+		const key = "keep-in-touch-reminded";
+		if (this.unloaded) return;
+		if (!asked && (!this.settings.anniversaryReminder || this.app.loadLocalStorage(key) === today)) return;
+		const occasions = todaysOccasions(this.snapshot().contacts, today);
+		if (!occasions.length) {
+			if (asked) new Notice("Keep in touch: no anniversaries today.");
+			return;
+		}
+		this.app.saveLocalStorage(key, today);
+		new AnniversaryModal(this.app, this, occasions).open();
 	}
 
 	onunload(): void {
+		this.unloaded = true;
 		if (this.timer !== null) window.clearTimeout(this.timer);
 		this.timer = null;
 		this.listeners.clear();

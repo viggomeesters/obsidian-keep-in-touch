@@ -26,6 +26,8 @@ const EXTRA_DESC =
 const TEMPLATE_DESC =
 	"Path of a note to use for each contact note instead of the built-in one. Placeholders: {{date}}, {{time}}, {{title}}, {{name}}, {{contact}}, {{contactPath}}, {{channel}}, {{channelLabel}}, {{note}}, {{folder}}, {{folderUrl}}. Leave empty for the built-in note.";
 
+const REMINDER_DESC = "On the day of a birthday or other anniversary, show a pop-up when Obsidian opens, once a day on this device.";
+
 const PROPERTY_ROWS: {
 	key: keyof PropertyNames;
 	name: string;
@@ -99,6 +101,11 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 				render: (s) => this.numberRow(s, "snoozeDays"),
 			},
 			{
+				name: "Anniversary pop-up",
+				desc: REMINDER_DESC,
+				render: (s) => this.reminderRow(s),
+			},
+			{
 				name: "Birthdays ahead",
 				desc: BIRTHDAY_DESC,
 				render: (s) => this.numberRow(s, "birthdayDays"),
@@ -145,6 +152,7 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 			new Setting(el).setName("Later").setDesc(SNOOZE_DESC),
 			"snoozeDays",
 		);
+		this.reminderRow(new Setting(el).setName("Anniversary pop-up").setDesc(REMINDER_DESC));
 		this.numberRow(
 			new Setting(el).setName("Birthdays ahead").setDesc(BIRTHDAY_DESC),
 			"birthdayDays",
@@ -160,6 +168,16 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 			new Setting(el).setName("Extra properties").setDesc(EXTRA_DESC),
 		);
 		this.templateRow(new Setting(el).setName("Template").setDesc(TEMPLATE_DESC));
+	}
+
+	private reminderRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addToggle((toggle) =>
+			toggle.setValue(settings.anniversaryReminder).onChange(async (value) => {
+				settings.anniversaryReminder = value;
+				await this.plugin.saveSettings();
+			}),
+		);
 	}
 
 	private templateRow(s: Setting): void {

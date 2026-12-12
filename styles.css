@@ -386,9 +386,107 @@
 	text-align: center;
 }
 
-.kit-person-overdue,
-.kit-person-due {
-	border-color: rgba(var(--color-red-rgb, 233, 49, 71), 0.45);
+/* Health on the people wall: green fine, orange due within a week, red needs contact. */
+
+.kit-health-ok { --kit-health: var(--color-green-rgb, 8, 185, 78); }
+.kit-health-soon { --kit-health: var(--color-orange-rgb, 236, 117, 0); }
+.kit-health-neglected { --kit-health: var(--color-red-rgb, 233, 49, 71); }
+
+.kit-legend-dot.kit-health-ok,
+.kit-legend-dot.kit-health-soon,
+.kit-legend-dot.kit-health-neglected {
+	background-color: rgb(var(--kit-health));
+}
+
+.kit-health-legend {
+	margin: 0 0 var(--size-4-3);
+}
+
+.kit-person-ok {
+	border-color: rgba(var(--color-green-rgb, 8, 185, 78), 0.45);
+	background-color: rgba(var(--color-green-rgb, 8, 185, 78), 0.05);
+}
+
+.kit-person-soon {
+	border-color: rgba(var(--color-orange-rgb, 236, 117, 0), 0.55);
+	background-color: rgba(var(--color-orange-rgb, 236, 117, 0), 0.06);
+}
+
+.kit-person-neglected {
+	border-color: rgba(var(--color-red-rgb, 233, 49, 71), 0.55);
+	background-color: rgba(var(--color-red-rgb, 233, 49, 71), 0.06);
+}
+
+.kit-person-snoozed {
+	opacity: 0.7;
+}
+
+.kit-ring-snoozed {
+	--kit-ring: 140, 140, 140;
+}
+
+.kit-pill-snoozed {
+	--kit-pill: 140, 140, 140;
+}
+
+/* Action bars: what needs doing now. */
+
+.kit-bars {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.kit-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+	padding: var(--size-4-2) var(--size-4-3);
+	border-radius: var(--radius-m);
+	border: 1px solid var(--background-modifier-border);
+	border-left: 4px solid rgb(var(--color-red-rgb, 233, 49, 71));
+	background-color: var(--background-primary);
+}
+
+.kit-bar-occasion {
+	border-left-color: rgb(var(--kit-kind));
+	background-color: rgba(var(--kit-kind), 0.12);
+}
+
+.kit-bar-main {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.kit-bar-title {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+.kit-bar-occasion .kit-bar-title {
+	font-size: var(--font-ui-medium);
+}
+
+.kit-bar-icon {
+	display: inline-flex;
+	color: rgb(var(--kit-kind));
+}
+
+.kit-bar-meta {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.kit-bar-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	flex: 0 0 auto;
 }
 
 .kit-person-body {
@@ -649,4 +747,42 @@
 		padding: 1px;
 		align-self: flex-start;
 	}
+}
+
+/* Anniversary pop-up */
+
+.kit-reminder-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.kit-reminder-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+	padding: var(--size-4-3);
+	border-radius: var(--radius-m);
+	border-left: 4px solid rgb(var(--kit-kind));
+	background-color: rgba(var(--kit-kind), 0.12);
+}
+
+.kit-reminder-icon {
+	display: inline-flex;
+	color: rgb(var(--kit-kind));
+}
+
+.kit-reminder-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.kit-reminder-name {
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.kit-reminder-meta {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
 }
