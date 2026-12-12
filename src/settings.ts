@@ -60,7 +60,7 @@ const PROPERTY_ROWS: {
 	},
 	{
 		key: "snooze",
-		name: "Hidden until",
+		name: "On hold until",
 		desc: "Set by Later; the person is on hold until this date.",
 	},
 	{

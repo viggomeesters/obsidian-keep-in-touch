@@ -336,7 +336,11 @@ export class Dashboard {
 	/** Today's birthdays and other anniversaries, as bars; nothing when there are none. */
 	private due(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const occasions = todaysOccasions(snapshot.contacts, today);
-		if (!occasions.length) return;
+		if (!occasions.length) {
+			// In a note an empty block would look broken; the dashboard tab simply leaves it out.
+			if (this.embedded) this.card(root, "Today", "cake").createDiv({ cls: "kit-muted", text: "No birthdays or anniversaries today." });
+			return;
+		}
 		const card = this.card(root, "Today", "cake");
 		const list = card.createDiv({ cls: "kit-bars", attr: { role: "list" } });
 		for (const o of occasions) this.occasionBar(list, o);
