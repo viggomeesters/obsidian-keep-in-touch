@@ -22,7 +22,6 @@ import {
 	parseUri,
 	fillTemplate,
 	todaysOccasions,
-	actionItems,
 	peopleWall,
 	healthOf,
 	ownChanges,
@@ -642,7 +641,7 @@ test("own property lines: edge cases", () => {
 	assert.equal(setProperties("---\n---\n", { note: ".nan" }), '---\nnote: ".nan"\n---\n');
 });
 
-test("action items and the people wall", () => {
+test("the people wall", () => {
 	const list = [
 		contact({ path: "a.md", name: "Week late", frequency: 7, lastContact: "2026-03-01" }),
 		contact({ path: "b.md", name: "Long late", frequency: 30, lastContact: "2026-01-01" }),
@@ -653,10 +652,6 @@ test("action items and the people wall", () => {
 		contact({ path: "g.md", name: "Done today", lastContact: TODAY, anniversaries: [{ year: null, month: 3, day: 14, label: "Wedding" }] }),
 		contact({ path: "h.md", name: "Late with birthday", frequency: 7, lastContact: "2026-01-01", anniversaries: [{ year: null, month: 3, day: 14, label: "Birthday" }] }),
 	];
-	assert.deepEqual(
-		actionItems(list, TODAY).map((a) => `${a.kind}:${a.contact.name}`),
-		["occasion:Birthday", "occasion:Late with birthday", "contact:Never", "contact:Long late", "contact:Week late"],
-	);
 	assert.deepEqual(peopleWall(list).map((c) => c.name), ["Late with birthday", "Week late", "Fine", "Soon", "Long late", "Never"]);
 	assert.equal(healthOf(dueOf(list[3], TODAY)), "ok");
 	assert.equal(healthOf(dueOf(list[4], TODAY)), "soon");

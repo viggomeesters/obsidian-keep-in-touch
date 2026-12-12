@@ -18,7 +18,7 @@ const FOLDER_DESC =
 	"One note per person in this folder (People/Ann.md), or a folder per person with a note of the same name (People/ann/ann.md).";
 const DEFAULT_FREQ_DESC =
 	"Days between contacts for people without their own frequency. Leave empty to follow only people you set a frequency for.";
-const SNOOZE_DESC = "How many days Later hides someone from Contact needed.";
+const SNOOZE_DESC = "How many days Later puts someone on hold: grey on the People wall and not counted in Contact now.";
 const BIRTHDAY_DESC = "How many days ahead the birthdays section looks.";
 const EXTRA_DESC =
 	"One key: value per line, added to every contact note the plugin writes (the notes Contact had creates, not the person's own note). For vault rules, for example type: event. Leave empty if you do not need it.";
@@ -61,7 +61,7 @@ const PROPERTY_ROWS: {
 	{
 		key: "snooze",
 		name: "Hidden until",
-		desc: "Set by Later; the person is hidden from Contact needed until this date.",
+		desc: "Set by Later; the person is on hold until this date.",
 	},
 	{
 		key: "interactionDate",

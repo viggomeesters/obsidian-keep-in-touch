@@ -11,7 +11,7 @@ import {
 	dueOf,
 	healthOf,
 	peopleWall,
-	actionItems,
+	todaysOccasions,
 	CHANNEL_INFO,
 	colourIndex,
 	dateKey,
@@ -53,6 +53,7 @@ const SECTION_ALIASES: Record<string, Section> = {
 	anniversaries: "birthdays",
 	upcoming: "birthdays",
 	actions: "due",
+	today: "due",
 	wall: "people",
 };
 
@@ -330,26 +331,15 @@ export class Dashboard {
 		this.face(wrap, contact, "l");
 	}
 
-	// ---- Contact needed -----------------------------------------------------
+	// ---- Today and the people wall ---------------------------------------------
 
-	/** What needs doing now, as bars: today's anniversaries, then the longest overdue first. */
+	/** Today's birthdays and other anniversaries, as bars; nothing when there are none. */
 	private due(root: HTMLElement, snapshot: Snapshot, today: string): void {
-		const card = this.card(root, "Contact needed", "alarm-clock");
-		const items = actionItems(snapshot.contacts, today);
-		if (!items.length) {
-			card.createDiv({
-				cls: "kit-muted",
-				text: snapshot.contacts.some((c) => c.frequency !== null)
-					? "Nothing to do today. Everyone is up to date."
-					: "Set how often you want to be in touch with someone: open their note and run Set contact frequency.",
-			});
-			return;
-		}
+		const occasions = todaysOccasions(snapshot.contacts, today);
+		if (!occasions.length) return;
+		const card = this.card(root, "Today", "cake");
 		const list = card.createDiv({ cls: "kit-bars", attr: { role: "list" } });
-		for (const item of items) {
-			if (item.kind === "occasion") this.occasionBar(list, item.occasion);
-			else this.contactBar(list, item.contact, item.due, today);
-		}
+		for (const o of occasions) this.occasionBar(list, o);
 	}
 
 	private occasionBar(list: HTMLElement, o: Occasion): void {
@@ -372,20 +362,6 @@ export class Dashboard {
 		done.addEventListener("click", () => this.plugin.openLog(o.contact));
 	}
 
-	private contactBar(list: HTMLElement, contact: Contact, due: Due, today: string): void {
-		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-contact"], attr: { role: "listitem" } });
-		this.face(bar, contact, "m");
-		const main = bar.createDiv({ cls: "kit-bar-main" });
-		const title = main.createDiv({ cls: "kit-bar-title" });
-		this.nameLink(title, contact);
-		title.createSpan({ cls: ["kit-pill", `kit-pill-${due.state}`], text: dueText(due) });
-		const last = this.lastContactText(contact, today);
-		const meta = due.date ? `Due since ${longDate(due.date)} · ${last}` : last;
-		main.createDiv({ cls: "kit-bar-meta", text: meta, attr: { title: meta } });
-		const actions = bar.createDiv({ cls: "kit-bar-actions" });
-		this.contactButtons(actions, contact);
-	}
-
 	private contactButtons(actions: HTMLElement, contact: Contact): void {
 		const had = actions.createEl("button", {
 			cls: "kit-action",
@@ -405,8 +381,11 @@ export class Dashboard {
 	/** Everyone followed, always in the same order (most frequent first), coloured by how they are doing. */
 	private people(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const people = peopleWall(snapshot.contacts);
-		if (!people.length) return;
 		const card = this.card(root, "People", "users");
+		if (!people.length) {
+			card.createDiv({ cls: "kit-muted", text: "Set how often you want to be in touch with someone: open their note and run Set contact frequency." });
+			return;
+		}
 		const legend = card.createDiv({ cls: "kit-legend kit-health-legend" });
 		for (const [health, label] of [["ok", "Fine"], ["soon", "Due within a week"], ["neglected", "Needs contact"]] as const) {
 			const item = legend.createSpan({ cls: "kit-legend-item" });
