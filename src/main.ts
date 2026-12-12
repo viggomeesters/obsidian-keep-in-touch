@@ -440,9 +440,11 @@ export default class KeepInTouch extends Plugin {
 	}
 
 	private watch(): void {
+		// Notes in the contacts folder, and pictures anywhere (a photo may live elsewhere).
 		const check = (path: string) => {
-			if (this.inFolder(path)) this.notify();
+			if (this.inFolder(path) || IMAGE.test(path.split(".").pop() ?? "")) this.notify();
 		};
+		this.registerEvent(this.app.vault.on("create", (file) => check(file.path)));
 		this.registerEvent(
 			this.app.metadataCache.on("changed", (file) => check(file.path)),
 		);

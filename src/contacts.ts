@@ -346,7 +346,8 @@ export function toContact(
 	const p = settings.properties;
 	const slug = (path.split("/").pop() ?? path).replace(/\.md$/, "");
 	const own = parseFrequency(fm[p.frequency]);
-	const birthday = parseBirthday(fm[p.birthday]);
+	const parsedBirthday = parseBirthday(fm[p.birthday]);
+	const birthday = parsedBirthday ? withoutPlaceholderYear(parsedBirthday) : null;
 	const property = readDate(fm[p.lastContact]);
 	const last =
 		[property, latestInteraction]
@@ -365,7 +366,7 @@ export function toContact(
 		snoozedUntil: readDate(fm[p.snooze]),
 		anniversaries: [
 			...(birthday ? [{ ...birthday, label: BIRTHDAY }] : []),
-			...parseAnniversaries(fm[p.anniversaries]),
+			...parseAnniversaries(fm[p.anniversaries]).filter((a) => !(birthday && a.label === BIRTHDAY)),
 		],
 		photo: photoOf(fm[p.photo]),
 	};
@@ -699,18 +700,36 @@ export interface Anniversary extends Birthday {
 	label: string;
 }
 
+/** Year placeholders some address books write for "year unknown". */
+const NO_YEAR = new Set([1604, 1900]);
+
+/** A known label in its usual spelling, so "birthday" and "Birthday" are one kind. */
+function cleanLabel(label: string | null): string {
+	const l = (label ?? "").trim();
+	if (!l) return "Anniversary";
+	return l.toLowerCase() === BIRTHDAY.toLowerCase() ? BIRTHDAY : l;
+}
+
+function withoutPlaceholderYear<T extends Birthday>(b: T): T {
+	return b.year !== null && NO_YEAR.has(b.year) ? { ...b, year: null } : b;
+}
+
 function oneAnniversary(value: unknown): Anniversary | null {
+	if (value instanceof Date) {
+		const date = parseBirthday(value);
+		return date ? withoutPlaceholderYear({ ...date, label: "Anniversary" }) : null;
+	}
 	if (value && typeof value === "object" && !Array.isArray(value)) {
 		const o = value as Record<string, unknown>;
 		const date = parseBirthday(o.date);
-		const label = text(o.label) ?? text(o.name) ?? text(o.title);
-		return date ? { ...date, label: label ?? "Anniversary" } : null;
+		return date ? withoutPlaceholderYear({ ...date, label: cleanLabel(text(o.label) ?? text(o.name) ?? text(o.title)) }) : null;
 	}
 	if (typeof value !== "string") return null;
-	const m = /^\s*((?:\d{4}-)?\d{2}-\d{2}|--\d{2}-\d{2})\s*[:—–-]?\s*(.*)$/.exec(value);
+	// A date, an optional time, then the label after a space or separator.
+	const m = /^\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}|--\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?(?:\s*[:—–]\s*|\s+-\s+|\s+|$)(.*)$/.exec(value);
 	if (!m) return null;
 	const date = parseBirthday(m[1]);
-	return date ? { ...date, label: m[2].trim() || "Anniversary" } : null;
+	return date ? withoutPlaceholderYear({ ...date, label: cleanLabel(m[2]) }) : null;
 }
 
 /** "2015-06-20 Wedding", "06-20 Wedding", or {date, label}; one or a list. Unreadable entries are skipped. */
@@ -746,6 +765,7 @@ export function occasionsInMonth(contacts: Contact[], month: string): Map<string
 	const out = new Map<string, Occasion[]>();
 	for (const contact of contacts) {
 		for (const a of contact.anniversaries) {
+			if (a.year !== null && year < a.year) continue;
 			const date = inYear(a, year);
 			if (Number(date.slice(5, 7)) !== m) continue;
 			const years = a.year === null || a.year > year ? null : year - a.year;
@@ -764,6 +784,7 @@ export function upcomingOccasions(contacts: Contact[], today: string, days: numb
 	for (const contact of contacts) {
 		for (const a of contact.anniversaries) {
 			const next = nextBirthday(a, today);
+			if (a.year !== null && Number(next.date.slice(0, 4)) < a.year) continue;
 			if (next.inDays <= days) out.push({ contact, label: a.label, date: next.date, years: next.age, inDays: next.inDays });
 		}
 	}
@@ -786,7 +807,7 @@ export function monthDays(month: string): string[] {
 /** The month before or after: shiftMonth("2026-12", 1) is "2027-01". */
 export function shiftMonth(month: string, by: number): string {
 	const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + by;
-	return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+	return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((((index % 12) + 12) % 12) + 1).padStart(2, "0")}`;
 }
 
 /** 0 for Monday … 6 for Sunday. */

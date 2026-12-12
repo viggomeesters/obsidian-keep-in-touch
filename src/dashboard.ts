@@ -127,6 +127,11 @@ export class Dashboard {
 		const generation = ++this.generation;
 		const snapshot = this.plugin.snapshot();
 		const today = dateKey(new Date());
+		// At midnight the calendar follows the new day when it showed the old one.
+		if (this.shownDay && this.shownDay !== today && this.selected === this.shownDay) {
+			this.selected = today;
+			this.month = today.slice(0, 7);
+		}
 		this.shownDay = today;
 		const { root } = this;
 		const scroll = root.scrollTop;
@@ -273,12 +278,15 @@ export class Dashboard {
 			attr: { "aria-hidden": "true" },
 		});
 		const url = this.plugin.photoUrl(contact);
-		if (url) face.createEl("img", { attr: { src: url, alt: "" } });
-		else
-			face.createSpan({
-				cls: "kit-face-initials",
-				text: initials(contact.name),
+		const showInitials = () => face.createSpan({ cls: "kit-face-initials", text: initials(contact.name) });
+		if (url) {
+			const img = face.createEl("img", { attr: { src: url, alt: "" } });
+			// An unreadable picture falls back to initials.
+			img.addEventListener("error", () => {
+				img.remove();
+				showInitials();
 			});
+		} else showInitials();
 		return face;
 	}
 
@@ -415,7 +423,6 @@ export class Dashboard {
 		const occasions = occasionsInMonth(snapshot.contacts, this.month);
 		const grid = card.createDiv({
 			cls: "kit-cal-grid",
-			attr: { role: "grid" },
 		});
 		for (const name of WEEKDAYS)
 			grid.createDiv({ cls: "kit-cal-weekday", text: name });

@@ -534,3 +534,21 @@ test("faces", () => {
 	assert.equal(progressOf(contact({ frequency: 10, lastContact: "2026-03-09" }), TODAY), 0.5);
 	assert.equal(progressOf(contact({ frequency: 10, lastContact: "2026-02-22" }), TODAY), 2);
 });
+
+test("anniversary edge cases", () => {
+	assert.deepEqual(parseAnniversaries(["2015-06-20T10:00 Wedding", "2015-06-20 - Met", "06-20: birthday"]), [
+		{ year: 2015, month: 6, day: 20, label: "Wedding" },
+		{ year: 2015, month: 6, day: 20, label: "Met" },
+		{ year: null, month: 6, day: 20, label: "Birthday" },
+	]);
+	assert.deepEqual(parseAnniversaries([new Date("2015-06-20T00:00:00Z")]), [{ year: 2015, month: 6, day: 20, label: "Anniversary" }]);
+	assert.equal(parseAnniversaries(["12-25-2020 Wedding"]).length, 0, "a US date is not read as 12-25 with label 2020");
+	const future = toContact("People/a.md", { anniversaries: ["2027-06-20 Wedding"] }, S, null);
+	assert.equal(occasionsInMonth([future], "2026-06").size, 0, "not before it happened");
+	assert.equal(occasionsInMonth([future], "2027-06").size, 1);
+	assert.equal(upcomingOccasions([future], "2026-06-01", 30).length, 0);
+	const apple = toContact("People/b.md", { birthday: "1604-03-20", anniversaries: ["03-20 Birthday"] }, S, null);
+	assert.equal(apple.birthday?.year, null, "Apple's year placeholder");
+	assert.equal(apple.anniversaries.length, 1, "a list entry does not repeat the birthday");
+	assert.equal(shiftMonth("0001-01", -1), "0000-12");
+});

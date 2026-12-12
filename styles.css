@@ -315,7 +315,7 @@
 	border-radius: 50%;
 	overflow: hidden;
 	background-color: rgba(var(--kit-face), 0.22);
-	color: rgb(var(--kit-face));
+	color: var(--text-normal);
 	font-weight: var(--font-semibold);
 	line-height: 1;
 }
@@ -370,7 +370,7 @@
 
 .kit-people {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
 	gap: var(--size-4-3);
 }
 
