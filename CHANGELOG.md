@@ -3,3 +3,13 @@
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Added
+
+- Dashboard with four tiles (contact now, this week, birthdays, followed), *Contact needed* with **Contact had** and **Later**, upcoming birthdays and recent contacts (#1).
+- Contacts from a configurable folder: one note per person or a folder note per person (#1).
+- Log a contact (chat, call, in person, other; day; note) as one note per contact in its own folder, which also moves the person's last contact forward (#1).
+- Contact frequency per person, a default frequency, and *Later* to hide someone for a number of days (#1).
+- `keep-in-touch` code block with a `show:` line to pick sections (#1).
+- `obsidian://keep-in-touch` links to open the dashboard, open the log window or log a contact at once (#1).
+- Settings for the folder, frequencies, property names and extra properties for contact notes (#1).

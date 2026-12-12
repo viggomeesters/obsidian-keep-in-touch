@@ -1,0 +1,675 @@
+// The rules of Keep in Touch, free of Obsidian so they can be tested on their own.
+// Dates are local calendar days as YYYY-MM-DD. A missing date stays unknown:
+// nothing here invents a last contact or a birthday.
+
+export type Frontmatter = Record<string, unknown>;
+
+export const CHANNELS = ["chat", "call", "in-person", "other"] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+export const CHANNEL_INFO: Record<Channel, { label: string; icon: string }> = {
+	chat: { label: "Chat", icon: "message-circle" },
+	call: { label: "Call", icon: "phone" },
+	"in-person": { label: "In person", icon: "users" },
+	other: { label: "Other", icon: "more-horizontal" },
+};
+
+export interface PropertyNames {
+	lastContact: string;
+	frequency: string;
+	birthday: string;
+	snooze: string;
+	/** The date of an interaction note. */
+	interactionDate: string;
+}
+
+export interface Settings {
+	folder: string;
+	/** Days between contacts for a contact without its own frequency; 0 means not followed. */
+	defaultFrequency: number;
+	/** How many days *Later* hides a contact. */
+	snoozeDays: number;
+	/** How many days ahead the birthdays section looks. */
+	birthdayDays: number;
+	properties: PropertyNames;
+	/** Added to every interaction note the plugin writes. */
+	extraProperties: Record<string, string>;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+	folder: "People",
+	defaultFrequency: 0,
+	snoozeDays: 7,
+	birthdayDays: 30,
+	properties: {
+		lastContact: "last_contact",
+		frequency: "contact_frequency",
+		birthday: "birthday",
+		snooze: "contact_snooze_until",
+		interactionDate: "date",
+	},
+	extraProperties: {},
+};
+
+const KEY = /^[A-Za-z0-9_-]+$/;
+
+/** The longest frequency and snooze, in days. */
+export const MAX_DAYS = 3660;
+
+/** Properties every contact note has; the date property may not reuse them. */
+const INTERACTION_KEYS = ["contact", "channel"];
+
+/**
+ * Why `value` cannot be the property name for `key`, or null when it can:
+ * a valid key, not used for another of the plugin's properties.
+ */
+export function propertyNameError(key: keyof PropertyNames, value: string, current: PropertyNames): string | null {
+	if (!KEY.test(value)) return "Use letters, digits, - and _ only.";
+	if (key === "interactionDate" && INTERACTION_KEYS.includes(value)) return `"${value}" is already used on contact notes.`;
+	const clash = (Object.keys(current) as (keyof PropertyNames)[]).find((other) => other !== key && other !== "interactionDate" && key !== "interactionDate" && current[other] === value);
+	return clash ? `"${value}" is already used for another property.` : null;
+}
+
+function count(value: unknown, fallback: number, max: number): number {
+	const n =
+		typeof value === "number"
+			? value
+			: typeof value === "string"
+				? Number(value)
+				: NaN;
+	return Number.isInteger(n) && n >= 0 && n <= max ? n : fallback;
+}
+
+/** A folder path without leading or trailing slashes. */
+export function cleanFolder(value: string): string {
+	return value
+		.trim()
+		.replace(/\\/g, "/")
+		.replace(/^\/+|\/+$/g, "")
+		.replace(/\/{2,}/g, "/");
+}
+
+/** Saved data, possibly from an older version or edited by hand, as complete settings. */
+export function normalizeSettings(data: unknown): Settings {
+	const raw =
+		data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+	const props =
+		raw.properties && typeof raw.properties === "object"
+			? (raw.properties as Record<string, unknown>)
+			: {};
+	const properties = { ...DEFAULT_SETTINGS.properties };
+	for (const key of Object.keys(properties) as (keyof PropertyNames)[]) {
+		const value = props[key];
+		if (typeof value === "string" && propertyNameError(key, value.trim(), properties) === null) properties[key] = value.trim();
+	}
+	const extra: Record<string, string> = {};
+	if (raw.extraProperties && typeof raw.extraProperties === "object") {
+		for (const [k, v] of Object.entries(
+			raw.extraProperties as Record<string, unknown>,
+		)) {
+			if (KEY.test(k) && typeof v === "string") extra[k] = v;
+		}
+	}
+	return {
+		folder:
+			typeof raw.folder === "string" && cleanFolder(raw.folder)
+				? cleanFolder(raw.folder)
+				: DEFAULT_SETTINGS.folder,
+		defaultFrequency: count(
+			raw.defaultFrequency,
+			DEFAULT_SETTINGS.defaultFrequency,
+			MAX_DAYS,
+		),
+		snoozeDays:
+			count(raw.snoozeDays, DEFAULT_SETTINGS.snoozeDays, 366) ||
+			DEFAULT_SETTINGS.snoozeDays,
+		birthdayDays:
+			count(raw.birthdayDays, DEFAULT_SETTINGS.birthdayDays, 366) ||
+			DEFAULT_SETTINGS.birthdayDays,
+		properties,
+		extraProperties: extra,
+	};
+}
+
+/** `key: value` lines as properties; lines without a valid key are skipped. */
+export function parseProperties(text: string): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const line of text.split("\n")) {
+		const at = line.indexOf(":");
+		if (at < 1) continue;
+		const key = line.slice(0, at).trim();
+		const value = line.slice(at + 1).trim();
+		if (KEY.test(key) && value) out[key] = value;
+	}
+	return out;
+}
+
+// ---- Dates --------------------------------------------------------------
+
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** YYYY-MM-DD of a local date. */
+export function dateKey(date: Date): string {
+	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export function isDateKey(value: string): boolean {
+	const m = DATE.exec(value);
+	if (!m) return false;
+	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+	return (
+		d.getUTCFullYear() === Number(m[1]) &&
+		d.getUTCMonth() === Number(m[2]) - 1 &&
+		d.getUTCDate() === Number(m[3])
+	);
+}
+
+function utc(key: string): number {
+	return Date.UTC(
+		Number(key.slice(0, 4)),
+		Number(key.slice(5, 7)) - 1,
+		Number(key.slice(8, 10)),
+	);
+}
+
+export function addDays(key: string, days: number): string {
+	return new Date(utc(key) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Whole days from `a` to `b` (positive when `b` is later). */
+export function daysBetween(a: string, b: string): number {
+	return Math.round((utc(b) - utc(a)) / 86_400_000);
+}
+
+/**
+ * A date property as YYYY-MM-DD: a string (a datetime keeps its date part) or
+ * a Date. Anything else, or an impossible date, is unknown.
+ */
+export function readDate(value: unknown): string | null {
+	if (value instanceof Date && !Number.isNaN(value.getTime()))
+		return value.toISOString().slice(0, 10);
+	if (typeof value !== "string") return null;
+	const key = value.trim().slice(0, 10);
+	return isDateKey(key) ? key : null;
+}
+
+// ---- Frequency ----------------------------------------------------------
+
+const UNIT_DAYS: Record<string, number> = { d: 1, w: 7, m: 30, y: 365 };
+
+/**
+ * Days between contacts: a number of days, or text such as "14", "2w",
+ * "3 months" or "1 year". Zero, negative or unreadable values mean none.
+ */
+export function parseFrequency(value: unknown): number | null {
+	if (typeof value === "number")
+		return Number.isFinite(value) && value >= 1 ? Math.round(value) : null;
+	if (typeof value !== "string") return null;
+	const m = /^\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*$/i.exec(value);
+	if (!m) return null;
+	const unit = m[2].toLowerCase();
+	const letter =
+		unit === "" ? "d" : unit === "mo" || unit.startsWith("mon") ? "m" : unit[0];
+	if (unit && !/^(d|days?|w|weeks?|m|mo|months?|y|years?)$/.test(unit))
+		return null;
+	const days = Math.round(Number(m[1]) * UNIT_DAYS[letter]);
+	return days >= 1 && days <= MAX_DAYS ? days : null;
+}
+
+/** "every 2 weeks", "every month", "every 45 days". */
+export function describeFrequency(days: number): string {
+	if (days % 365 === 0)
+		return days === 365 ? "every year" : `every ${days / 365} years`;
+	if (days % 30 === 0)
+		return days === 30 ? "every month" : `every ${days / 30} months`;
+	if (days % 7 === 0)
+		return days === 7 ? "every week" : `every ${days / 7} weeks`;
+	return days === 1 ? "every day" : `every ${days} days`;
+}
+
+/** The choices in the frequency picker, in days. */
+export const FREQUENCY_CHOICES: { label: string; days: number }[] = [
+	{ label: "Every week", days: 7 },
+	{ label: "Every 2 weeks", days: 14 },
+	{ label: "Every month", days: 30 },
+	{ label: "Every 3 months", days: 90 },
+	{ label: "Every 6 months", days: 180 },
+	{ label: "Every year", days: 365 },
+];
+
+// ---- Birthdays ----------------------------------------------------------
+
+export interface Birthday {
+	month: number;
+	day: number;
+	year: number | null;
+}
+
+/** YYYY-MM-DD, MM-DD or --MM-DD (vCard without a year). */
+export function parseBirthday(value: unknown): Birthday | null {
+	if (value instanceof Date && !Number.isNaN(value.getTime())) {
+		return {
+			year: value.getUTCFullYear(),
+			month: value.getUTCMonth() + 1,
+			day: value.getUTCDate(),
+		};
+	}
+	if (typeof value !== "string") return null;
+	const text = value.trim();
+	const full = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+	if (full) {
+		return isDateKey(`${full[1]}-${full[2]}-${full[3]}`)
+			? { year: Number(full[1]), month: Number(full[2]), day: Number(full[3]) }
+			: null;
+	}
+	const short = /^(?:--)?(\d{2})-(\d{2})$/.exec(text);
+	if (!short) return null;
+	const month = Number(short[1]);
+	const day = Number(short[2]);
+	// 2024 is a leap year, so 02-29 is allowed.
+	return isDateKey(`2024-${short[1]}-${short[2]}`)
+		? { year: null, month, day }
+		: null;
+}
+
+/** The birthday in `year`; 29 February falls on 28 February in other years. */
+function inYear(b: Birthday, year: number): string {
+	const key = `${year}-${String(b.month).padStart(2, "0")}-${String(b.day).padStart(2, "0")}`;
+	return isDateKey(key) ? key : `${year}-02-28`;
+}
+
+/** The next birthday on or after `today`, and the age then when the year is known. */
+export function nextBirthday(
+	b: Birthday,
+	today: string,
+): { date: string; age: number | null; inDays: number } {
+	const year = Number(today.slice(0, 4));
+	let date = inYear(b, year);
+	if (date < today) date = inYear(b, year + 1);
+	const age = b.year === null ? null : Number(date.slice(0, 4)) - b.year;
+	return {
+		date,
+		age: age !== null && age >= 0 ? age : null,
+		inDays: daysBetween(today, date),
+	};
+}
+
+// ---- Contacts -----------------------------------------------------------
+
+export interface Contact {
+	/** Path of the contact note. */
+	path: string;
+	/** The note's file name without .md; used to find a contact from a link. */
+	slug: string;
+	name: string;
+	aliases: string[];
+	/** The latest of the property and the interaction notes, or null when unknown. */
+	lastContact: string | null;
+	/** Days between contacts, own or default; null when not followed. */
+	frequency: number | null;
+	/** True when the frequency comes from the contact itself. */
+	ownFrequency: boolean;
+	birthday: Birthday | null;
+	snoozedUntil: string | null;
+}
+
+function text(value: unknown): string | null {
+	return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function list(value: unknown): string[] {
+	if (typeof value === "string") return value.trim() ? [value.trim()] : [];
+	return Array.isArray(value)
+		? value
+				.filter((v): v is string => typeof v === "string" && v.trim() !== "")
+				.map((v) => v.trim())
+		: [];
+}
+
+/** A contact from its note's properties and the date of its latest interaction note, if any. */
+export function toContact(
+	path: string,
+	fm: Frontmatter,
+	settings: Settings,
+	latestInteraction: string | null,
+): Contact {
+	const p = settings.properties;
+	const slug = (path.split("/").pop() ?? path).replace(/\.md$/, "");
+	const own = parseFrequency(fm[p.frequency]);
+	const property = readDate(fm[p.lastContact]);
+	const last =
+		[property, latestInteraction]
+			.filter((d): d is string => d !== null)
+			.sort()
+			.pop() ?? null;
+	return {
+		path,
+		slug,
+		name: text(fm.name) ?? text(fm.title) ?? slug,
+		aliases: list(fm.aliases),
+		lastContact: last,
+		frequency: own ?? (settings.defaultFrequency || null),
+		ownFrequency: own !== null,
+		birthday: parseBirthday(fm[p.birthday]),
+		snoozedUntil: readDate(fm[p.snooze]),
+	};
+}
+
+/**
+ * Whether `path` is a contact note in `folder`: a note directly in the folder
+ * (`People/Ann.md`) or a folder note one level down (`People/ann/ann.md`).
+ * The folder's own folder note and dated notes (interactions) are not contacts.
+ */
+export function isContactPath(path: string, folder: string): boolean {
+	const root = cleanFolder(folder);
+	if (!path.endsWith(".md")) return false;
+	const prefix = root ? `${root}/` : "";
+	if (!path.startsWith(prefix)) return false;
+	const parts = path.slice(prefix.length).split("/");
+	const name = parts[parts.length - 1].replace(/\.md$/, "");
+	if (/^\d{8}/.test(name)) return false;
+	if (parts.length === 1) return name.toLowerCase() !== (root.split("/").pop() ?? "").toLowerCase();
+	return parts.length === 2 && parts[0].toLowerCase() === name.toLowerCase();
+}
+
+export type DueState =
+	| "overdue"
+	| "due"
+	| "upcoming"
+	| "ok"
+	| "snoozed"
+	| "unfollowed";
+
+export interface Due {
+	state: DueState;
+	/** The date contact is due, or null without a last contact or frequency. */
+	date: string | null;
+	/** Days until due: negative when overdue. Null when there is no due date. */
+	inDays: number | null;
+}
+
+/** How many days ahead "this week" looks. */
+export const WEEK = 7;
+
+/**
+ * When a followed contact is due. Without a known last contact it is due now.
+ * A snooze until a later day hides it until then.
+ */
+export function dueOf(contact: Contact, today: string): Due {
+	if (contact.frequency === null)
+		return { state: "unfollowed", date: null, inDays: null };
+	const date = contact.lastContact
+		? addDays(contact.lastContact, contact.frequency)
+		: null;
+	const inDays = date ? daysBetween(today, date) : null;
+	if (contact.snoozedUntil && contact.snoozedUntil > today)
+		return { state: "snoozed", date, inDays };
+	if (inDays === null) return { state: "due", date: null, inDays: null };
+	if (inDays < 0) return { state: "overdue", date, inDays };
+	if (inDays === 0) return { state: "due", date, inDays };
+	if (inDays <= WEEK) return { state: "upcoming", date, inDays };
+	return { state: "ok", date, inDays };
+}
+
+/** Contacts that need contact now or within a week, most urgent first; never-contacted first among equals. */
+export function needingContact(
+	contacts: Contact[],
+	today: string,
+): { contact: Contact; due: Due }[] {
+	return contacts
+		.map((contact) => ({ contact, due: dueOf(contact, today) }))
+		.filter(
+			({ due }) =>
+				due.state === "overdue" ||
+				due.state === "due" ||
+				due.state === "upcoming",
+		)
+		.sort(
+			(a, b) =>
+				(a.due.inDays ?? -Infinity) - (b.due.inDays ?? -Infinity) ||
+				a.contact.name.localeCompare(b.contact.name),
+		);
+}
+
+/** Birthdays from today up to `days` ahead, soonest first. */
+export function upcomingBirthdays(
+	contacts: Contact[],
+	today: string,
+	days: number,
+): { contact: Contact; date: string; age: number | null; inDays: number }[] {
+	return contacts
+		.filter((c) => c.birthday)
+		.map((contact) => ({
+			contact,
+			...nextBirthday(contact.birthday as Birthday, today),
+		}))
+		.filter((b) => b.inDays <= days)
+		.sort(
+			(a, b) =>
+				a.inDays - b.inDays || a.contact.name.localeCompare(b.contact.name),
+		);
+}
+
+export interface Summary {
+	overdue: number;
+	thisWeek: number;
+	birthdays: number;
+	followed: number;
+}
+
+export function summarize(
+	contacts: Contact[],
+	today: string,
+	birthdayDays: number,
+): Summary {
+	const dues = contacts.map((c) => dueOf(c, today));
+	return {
+		overdue: dues.filter((d) => d.state === "overdue" || d.state === "due")
+			.length,
+		thisWeek: dues.filter((d) => d.state === "upcoming").length,
+		birthdays: upcomingBirthdays(contacts, today, birthdayDays).length,
+		followed: contacts.filter((c) => c.frequency !== null).length,
+	};
+}
+
+/** "today", "yesterday", "3 days ago", "in 5 days". */
+export function relativeDays(days: number): string {
+	if (days === 0) return "today";
+	if (days === -1) return "yesterday";
+	if (days === 1) return "tomorrow";
+	return days < 0 ? `${-days} days ago` : `in ${days} days`;
+}
+
+// ---- Interactions -------------------------------------------------------
+
+export interface Interaction {
+	path: string;
+	date: string;
+	/** Path of the contact note, when the interaction could be matched. */
+	contactPath: string | null;
+	channel: Channel | null;
+	/** The first line of the note's text, if any. */
+	summary: string;
+}
+
+/** A name in kebab-case for paths: lower case, letters and digits, accents removed. */
+export function slugify(value: string): string {
+	const slug = value
+		.normalize("NFKD")
+		.replace(/[̀-ͯ]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "");
+	return slug || "contact";
+}
+
+/**
+ * Where a contact's interactions live: the contact's own folder for a folder
+ * note (`People/ann/ann.md` → `People/ann`), else a folder named after the
+ * contact next to its note (`People/Ann.md` → `People/ann`).
+ */
+export function interactionFolder(contactPath: string): string {
+	const parts = contactPath.split("/");
+	const name = parts[parts.length - 1].replace(/\.md$/, "");
+	if (parts.length >= 2 && parts[parts.length - 2].toLowerCase() === name.toLowerCase())
+		return parts.slice(0, -1).join("/");
+	return [...parts.slice(0, -1), slugify(name)].join("/");
+}
+
+/** The package name of an interaction: `20261212-contact-ann`, with `-2`, `-3` … when taken. */
+export function interactionName(
+	date: string,
+	contactSlug: string,
+	taken: (name: string) => boolean,
+): string {
+	const base = `${date.replace(/-/g, "")}-contact-${slugify(contactSlug)}`;
+	if (!taken(base)) return base;
+	for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** YAML for a scalar: quoted when plain text could be read as something else. */
+export function yamlValue(value: string): string {
+	return /^[\w ./-]+$/.test(value) &&
+		!/^(true|false|null|yes|no|on|off|~)$/i.test(value) &&
+		!/^[\d.-]+$/.test(value)
+		? value
+		: JSON.stringify(value);
+}
+
+/** The Markdown of an interaction note. `link` is the link to the contact as the vault writes links. */
+export function interactionNote(input: {
+	date: string;
+	channel: Channel;
+	link: string;
+	name: string;
+	note: string;
+	settings: Settings;
+}): string {
+	const { settings } = input;
+	const lines: string[] = [];
+	const own = new Set([
+		settings.properties.interactionDate,
+		"contact",
+		"channel",
+	]);
+	for (const [key, value] of Object.entries(settings.extraProperties)) {
+		if (!own.has(key)) lines.push(`${key}: ${yamlValue(value)}`);
+	}
+	lines.push(`${settings.properties.interactionDate}: ${input.date}`);
+	lines.push(`contact: ${JSON.stringify(input.link)}`);
+	lines.push(`channel: ${input.channel}`);
+	const body = input.note.trim();
+	return `---\n${lines.join("\n")}\n---\n\n# ${CHANNEL_INFO[input.channel].label} with ${input.name}\n${body ? `\n${body}\n` : ""}`;
+}
+
+/** The first line of text after the title, for the recent list. */
+export function summaryOf(content: string): string {
+	const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+	for (const line of body.split(/\r?\n/)) {
+		const t = line.trim();
+		if (
+			t &&
+			!t.startsWith("#") &&
+			!t.startsWith(">") &&
+			!t.startsWith("```") &&
+			!t.startsWith("![[")
+		) {
+			return t.length > 120 ? `${t.slice(0, 119)}…` : t;
+		}
+	}
+	return "";
+}
+
+export function readChannel(value: unknown): Channel | null {
+	return typeof value === "string"
+		? (CHANNELS.find((c) => c === value.trim().toLowerCase()) ?? null)
+		: null;
+}
+
+// ---- Frontmatter changes ------------------------------------------------
+
+/** Records a contact on `date`; an earlier date never replaces a later last contact. A snooze is no longer needed. */
+export function recordContact(fm: Frontmatter, date: string, settings: Settings): void {
+	const p = settings.properties;
+	const current = readDate(fm[p.lastContact]);
+	if (!current || date > current) fm[p.lastContact] = date;
+	delete fm[p.snooze];
+}
+
+export function setFrequency(
+	fm: Frontmatter,
+	days: number | null,
+	settings: Settings,
+): void {
+	if (days === null) delete fm[settings.properties.frequency];
+	else fm[settings.properties.frequency] = days;
+}
+
+export function snooze(
+	fm: Frontmatter,
+	today: string,
+	settings: Settings,
+): string {
+	const until = addDays(today, settings.snoozeDays);
+	fm[settings.properties.snooze] = until;
+	return until;
+}
+
+// ---- Contact lookup and URI ---------------------------------------------
+
+/** A contact by slug, path, name or alias, ignoring case; null when none or more than one name matches. */
+export function findContact(
+	contacts: Contact[],
+	query: string,
+): Contact | null {
+	const q = query.trim().replace(/\.md$/, "").toLowerCase();
+	if (!q) return null;
+	const exact = contacts.find(
+		(c) => c.path.toLowerCase() === `${q}.md` || c.slug.toLowerCase() === q,
+	);
+	if (exact) return exact;
+	const byName = contacts.filter(
+		(c) =>
+			c.name.toLowerCase() === q ||
+			c.aliases.some((a) => a.toLowerCase() === q) ||
+			slugify(c.name) === slugify(q),
+	);
+	return byName.length === 1 ? byName[0] : null;
+}
+
+export type UriAction =
+	| { kind: "dashboard" }
+	| { kind: "open"; contact: string }
+	| {
+			kind: "log";
+			contact: string;
+			channel: Channel;
+			date: string;
+			note: string;
+	  }
+	| { kind: "error"; message: string };
+
+/**
+ * `obsidian://keep-in-touch` opens the dashboard; `?contact=ann` opens the log
+ * window for Ann; adding `channel=call` (and optionally `note`, `date`) logs at once.
+ */
+export function parseUri(
+	params: Record<string, string | undefined>,
+	today: string,
+): UriAction {
+	const contact = params.contact?.trim();
+	if (!contact) return { kind: "dashboard" };
+	if (!params.channel) return { kind: "open", contact };
+	const channel = readChannel(params.channel);
+	if (!channel)
+		return {
+			kind: "error",
+			message: `unknown channel "${params.channel}". Use ${CHANNELS.join(", ")}.`,
+		};
+	const date = params.date?.trim() || today;
+	if (!isDateKey(date))
+		return { kind: "error", message: `"${date}" is not a date (YYYY-MM-DD).` };
+	if (date > today)
+		return { kind: "error", message: "the date is in the future." };
+	return { kind: "log", contact, channel, date, note: params.note ?? "" };
+}

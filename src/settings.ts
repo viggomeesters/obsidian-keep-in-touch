@@ -1,0 +1,232 @@
+import {
+	PluginSettingTab,
+	Setting,
+	type App,
+	type SettingDefinitionItem,
+} from "obsidian";
+import {
+	cleanFolder,
+	DEFAULT_SETTINGS,
+	parseFrequency,
+	parseProperties,
+	propertyNameError,
+	type PropertyNames,
+} from "./contacts.ts";
+import type KeepInTouch from "./main.ts";
+
+const FOLDER_DESC =
+	"One note per person in this folder (People/Ann.md), or a folder per person with a note of the same name (People/ann/ann.md).";
+const DEFAULT_FREQ_DESC =
+	"Days between contacts for people without their own frequency. Leave empty to follow only people you set a frequency for.";
+const SNOOZE_DESC = "How many days Later hides someone from Contact needed.";
+const BIRTHDAY_DESC = "How many days ahead the birthdays section looks.";
+const EXTRA_DESC =
+	"One key: value per line, added to every contact note the plugin writes (the notes Contact had creates, not the person's own note). For vault rules, for example type: event. Leave empty if you do not need it.";
+
+const PROPERTY_ROWS: {
+	key: keyof PropertyNames;
+	name: string;
+	desc: string;
+}[] = [
+	{
+		key: "lastContact",
+		name: "Last contact",
+		desc: "Date of the latest contact, on the person's note.",
+	},
+	{
+		key: "frequency",
+		name: "Frequency",
+		desc: "Days between contacts, on the person's note (also 2w, 3m, 1y).",
+	},
+	{
+		key: "birthday",
+		name: "Birthday",
+		desc: "YYYY-MM-DD, or MM-DD when the year is unknown.",
+	},
+	{
+		key: "snooze",
+		name: "Hidden until",
+		desc: "Set by Later; the person is hidden from Contact needed until this date.",
+	},
+	{
+		key: "interactionDate",
+		name: "Contact date",
+		desc: "The date on each logged contact note.",
+	},
+];
+
+/**
+ * Obsidian 1.13 and later render the tab from getSettingDefinitions(), which
+ * also puts every setting in the settings search; older versions call display().
+ * Both build each row with the same code.
+ */
+export class KeepInTouchSettingTab extends PluginSettingTab {
+	constructor(
+		app: App,
+		private readonly plugin: KeepInTouch,
+	) {
+		super(app, plugin);
+	}
+
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [
+			{
+				name: "Contacts folder",
+				desc: FOLDER_DESC,
+				render: (s) => this.folderRow(s),
+			},
+			{
+				name: "Default frequency",
+				desc: DEFAULT_FREQ_DESC,
+				render: (s) => this.defaultFrequencyRow(s),
+			},
+			{
+				name: "Later",
+				desc: SNOOZE_DESC,
+				render: (s) => this.numberRow(s, "snoozeDays"),
+			},
+			{
+				name: "Birthdays ahead",
+				desc: BIRTHDAY_DESC,
+				render: (s) => this.numberRow(s, "birthdayDays"),
+			},
+			{
+				type: "group",
+				heading: "Property names",
+				items: PROPERTY_ROWS.map((row) => ({
+					name: row.name,
+					desc: row.desc,
+					render: (s: Setting) => this.propertyRow(s, row.key),
+				})),
+			},
+			{
+				type: "group",
+				heading: "Contact notes",
+				items: [
+					{
+						name: "Extra properties",
+						desc: EXTRA_DESC,
+						render: (s) => this.extraRow(s),
+					},
+				],
+			},
+		];
+	}
+
+	/** Before Obsidian 1.13 only. */
+	display(): void {
+		const el = this.containerEl;
+		el.empty();
+		this.folderRow(
+			new Setting(el).setName("Contacts folder").setDesc(FOLDER_DESC),
+		);
+		this.defaultFrequencyRow(
+			new Setting(el).setName("Default frequency").setDesc(DEFAULT_FREQ_DESC),
+		);
+		this.numberRow(
+			new Setting(el).setName("Later").setDesc(SNOOZE_DESC),
+			"snoozeDays",
+		);
+		this.numberRow(
+			new Setting(el).setName("Birthdays ahead").setDesc(BIRTHDAY_DESC),
+			"birthdayDays",
+		);
+		new Setting(el).setName("Property names").setHeading();
+		for (const row of PROPERTY_ROWS)
+			this.propertyRow(
+				new Setting(el).setName(row.name).setDesc(row.desc),
+				row.key,
+			);
+		new Setting(el).setName("Contact notes").setHeading();
+		this.extraRow(
+			new Setting(el).setName("Extra properties").setDesc(EXTRA_DESC),
+		);
+	}
+
+	private folderRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addText((text) =>
+			text
+				.setPlaceholder(DEFAULT_SETTINGS.folder)
+				.setValue(settings.folder)
+				.onChange(async (value) => {
+					settings.folder = cleanFolder(value) || DEFAULT_SETTINGS.folder;
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+
+	private defaultFrequencyRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addText((text) =>
+			text
+				.setPlaceholder("Days")
+				.setValue(
+					settings.defaultFrequency ? String(settings.defaultFrequency) : "",
+				)
+				.onChange(async (value) => {
+					settings.defaultFrequency = value.trim()
+						? (parseFrequency(value) ?? 0)
+						: 0;
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+
+	private numberRow(s: Setting, key: "snoozeDays" | "birthdayDays"): void {
+		const settings = this.plugin.settings;
+		s.addText((text) => {
+			text.inputEl.type = "number";
+			text.inputEl.min = "1";
+			text
+				.setPlaceholder(String(DEFAULT_SETTINGS[key]))
+				.setValue(String(settings[key]))
+				.onChange(async (value) => {
+					const n = Number(value);
+					settings[key] =
+						Number.isInteger(n) && n >= 1 && n <= 366
+							? n
+							: DEFAULT_SETTINGS[key];
+					await this.plugin.saveSettings();
+				});
+		});
+	}
+
+	private propertyRow(s: Setting, key: keyof PropertyNames): void {
+		const properties = this.plugin.settings.properties;
+		s.addText((text) =>
+			text
+				.setPlaceholder(DEFAULT_SETTINGS.properties[key])
+				.setValue(properties[key])
+				.onChange(async (value) => {
+					const clean = value.trim();
+					const error = clean ? propertyNameError(key, clean, properties) : null;
+					if (error) {
+						text.inputEl.setCustomValidity(error);
+						text.inputEl.reportValidity();
+						return;
+					}
+					text.inputEl.setCustomValidity("");
+					properties[key] = clean || DEFAULT_SETTINGS.properties[key];
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+
+	private extraRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addTextArea((text) =>
+			text
+				.setPlaceholder("type: event\ncategory: contact")
+				.setValue(
+					Object.entries(settings.extraProperties)
+						.map(([k, v]) => `${k}: ${v}`)
+						.join("\n"),
+				)
+				.onChange(async (value) => {
+					settings.extraProperties = parseProperties(value);
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+}

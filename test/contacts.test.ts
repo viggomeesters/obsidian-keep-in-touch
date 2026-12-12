@@ -1,0 +1,473 @@
+// The rules of Keep in Touch, with made-up people only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+	addDays,
+	daysBetween,
+	DEFAULT_SETTINGS,
+	describeFrequency,
+	dueOf,
+	findContact,
+	interactionFolder,
+	interactionName,
+	interactionNote,
+	isContactPath,
+	isDateKey,
+	needingContact,
+	nextBirthday,
+	normalizeSettings,
+	parseBirthday,
+	parseFrequency,
+	parseProperties,
+	parseUri,
+	propertyNameError,
+	readDate,
+	recordContact,
+	relativeDays,
+	setFrequency,
+	slugify,
+	snooze,
+	summarize,
+	summaryOf,
+	toContact,
+	upcomingBirthdays,
+	yamlValue,
+	type Contact,
+	type Frontmatter,
+} from "../src/contacts.ts";
+
+const S = DEFAULT_SETTINGS;
+const TODAY = "2026-03-14";
+
+function contact(over: Partial<Contact>): Contact {
+	return {
+		path: "People/ann.md",
+		slug: "ann",
+		name: "Ann",
+		aliases: [],
+		lastContact: null,
+		frequency: null,
+		ownFrequency: false,
+		birthday: null,
+		snoozedUntil: null,
+		...over,
+	};
+}
+
+test("dates", () => {
+	assert.ok(isDateKey("2024-02-29"));
+	assert.ok(!isDateKey("2026-02-29"));
+	assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+	assert.equal(daysBetween("2026-03-01", "2026-03-14"), 13);
+	assert.equal(readDate("2026-03-14T10:00"), "2026-03-14");
+	assert.equal(readDate("14-03-2026"), null);
+	assert.equal(readDate(42), null);
+	assert.equal(relativeDays(0), "today");
+	assert.equal(relativeDays(-1), "yesterday");
+	assert.equal(relativeDays(-5), "5 days ago");
+	assert.equal(relativeDays(3), "in 3 days");
+});
+
+test("frequency", () => {
+	assert.equal(parseFrequency(30), 30);
+	assert.equal(parseFrequency("14"), 14);
+	assert.equal(parseFrequency("2w"), 14);
+	assert.equal(parseFrequency("3 months"), 90);
+	assert.equal(parseFrequency("1 year"), 365);
+	assert.equal(parseFrequency("1mo"), 30);
+	assert.equal(parseFrequency("0"), null);
+	assert.equal(parseFrequency("-3"), null);
+	assert.equal(parseFrequency("often"), null);
+	assert.equal(parseFrequency("5 minutes"), null);
+	assert.equal(describeFrequency(7), "every week");
+	assert.equal(describeFrequency(14), "every 2 weeks");
+	assert.equal(describeFrequency(90), "every 3 months");
+	assert.equal(describeFrequency(365), "every year");
+	assert.equal(describeFrequency(10), "every 10 days");
+});
+
+test("birthdays", () => {
+	assert.deepEqual(parseBirthday("1990-07-02"), {
+		year: 1990,
+		month: 7,
+		day: 2,
+	});
+	assert.deepEqual(parseBirthday("04-22"), { year: null, month: 4, day: 22 });
+	assert.deepEqual(parseBirthday("--12-03"), { year: null, month: 12, day: 3 });
+	assert.deepEqual(parseBirthday("02-29"), { year: null, month: 2, day: 29 });
+	assert.equal(parseBirthday("13-01"), null);
+	assert.equal(parseBirthday("1990-02-30"), null);
+	assert.equal(parseBirthday(""), null);
+
+	const born = { year: 1990, month: 3, day: 20 };
+	assert.deepEqual(nextBirthday(born, TODAY), {
+		date: "2026-03-20",
+		age: 36,
+		inDays: 6,
+	});
+	assert.deepEqual(nextBirthday(born, "2026-03-20"), {
+		date: "2026-03-20",
+		age: 36,
+		inDays: 0,
+	});
+	assert.deepEqual(nextBirthday(born, "2026-03-21"), {
+		date: "2027-03-20",
+		age: 37,
+		inDays: 364,
+	});
+	// 29 February in a common year falls on the 28th.
+	assert.equal(
+		nextBirthday({ year: null, month: 2, day: 29 }, "2026-01-01").date,
+		"2026-02-28",
+	);
+	assert.equal(
+		nextBirthday({ year: null, month: 2, day: 29 }, "2028-01-01").date,
+		"2028-02-29",
+	);
+});
+
+test("contact paths", () => {
+	assert.ok(isContactPath("People/Ann.md", "People"));
+	assert.ok(isContactPath("People/ann/ann.md", "People"));
+	assert.ok(isContactPath("contacts/people/ann/ann.md", "contacts/people/"));
+	assert.ok(
+		!isContactPath("People/People.md", "People"),
+		"the folder's own folder note",
+	);
+	assert.ok(!isContactPath("contacts/people/people.md", "contacts/people"));
+	assert.ok(!isContactPath("People/ann/notes.md", "People"));
+	assert.ok(
+		!isContactPath(
+			"People/ann/20260314-contact-ann/20260314-contact-ann.md",
+			"People",
+		),
+	);
+	assert.ok(!isContactPath("People/20260314-meeting.md", "People"));
+	assert.ok(!isContactPath("Other/ann.md", "People"));
+	assert.ok(!isContactPath("Peoplex/ann.md", "People"));
+	assert.ok(!isContactPath("People/ann.canvas", "People"));
+});
+
+test("a contact from its properties", () => {
+	const fm: Frontmatter = {
+		name: "Ann de Vries",
+		aliases: ["Annie"],
+		last_contact: "2026-02-01",
+		contact_frequency: "2w",
+		birthday: "04-22",
+	};
+	const c = toContact("People/ann/ann.md", fm, S, "2026-03-01");
+	assert.equal(c.name, "Ann de Vries");
+	assert.equal(c.slug, "ann");
+	assert.deepEqual(c.aliases, ["Annie"]);
+	assert.equal(
+		c.lastContact,
+		"2026-03-01",
+		"a later interaction note wins over the property",
+	);
+	assert.equal(c.frequency, 14);
+	assert.ok(c.ownFrequency);
+	assert.deepEqual(c.birthday, { year: null, month: 4, day: 22 });
+
+	const bare = toContact("People/Bob.md", {}, S, null);
+	assert.equal(bare.name, "Bob");
+	assert.equal(bare.lastContact, null);
+	assert.equal(bare.frequency, null);
+
+	const followedByDefault = toContact(
+		"People/Bob.md",
+		{},
+		{ ...S, defaultFrequency: 60 },
+		null,
+	);
+	assert.equal(followedByDefault.frequency, 60);
+	assert.ok(!followedByDefault.ownFrequency);
+
+	const custom = {
+		...S,
+		properties: { ...S.properties, lastContact: "seen", frequency: "every" },
+	};
+	const c2 = toContact(
+		"People/Cy.md",
+		{ title: "Cy", seen: "2026-01-10", every: 30 },
+		custom,
+		null,
+	);
+	assert.equal(c2.name, "Cy");
+	assert.equal(c2.lastContact, "2026-01-10");
+	assert.equal(c2.frequency, 30);
+});
+
+test("when contact is due", () => {
+	assert.equal(dueOf(contact({}), TODAY).state, "unfollowed");
+	assert.deepEqual(dueOf(contact({ frequency: 30 }), TODAY), {
+		state: "due",
+		date: null,
+		inDays: null,
+	});
+	assert.deepEqual(
+		dueOf(contact({ frequency: 30, lastContact: "2026-02-01" }), TODAY),
+		{ state: "overdue", date: "2026-03-03", inDays: -11 },
+	);
+	assert.equal(
+		dueOf(contact({ frequency: 30, lastContact: "2026-02-12" }), TODAY).state,
+		"due",
+	);
+	assert.equal(
+		dueOf(contact({ frequency: 30, lastContact: "2026-02-18" }), TODAY).state,
+		"upcoming",
+	);
+	assert.equal(
+		dueOf(contact({ frequency: 30, lastContact: "2026-03-10" }), TODAY).state,
+		"ok",
+	);
+	assert.equal(
+		dueOf(
+			contact({
+				frequency: 30,
+				lastContact: "2026-02-01",
+				snoozedUntil: "2026-03-20",
+			}),
+			TODAY,
+		).state,
+		"snoozed",
+	);
+	assert.equal(
+		dueOf(
+			contact({
+				frequency: 30,
+				lastContact: "2026-02-01",
+				snoozedUntil: TODAY,
+			}),
+			TODAY,
+		).state,
+		"overdue",
+		"a snooze ends on its day",
+	);
+});
+
+test("contact needed: most urgent first, nothing that is fine", () => {
+	const list = [
+		contact({
+			path: "a.md",
+			name: "Soon",
+			frequency: 30,
+			lastContact: "2026-02-18",
+		}),
+		contact({
+			path: "b.md",
+			name: "Late",
+			frequency: 30,
+			lastContact: "2026-01-01",
+		}),
+		contact({ path: "c.md", name: "Never", frequency: 30 }),
+		contact({
+			path: "d.md",
+			name: "Fine",
+			frequency: 30,
+			lastContact: "2026-03-10",
+		}),
+		contact({ path: "e.md", name: "Unfollowed", lastContact: "2020-01-01" }),
+	];
+	assert.deepEqual(
+		needingContact(list, TODAY).map((r) => r.contact.name),
+		["Never", "Late", "Soon"],
+	);
+	assert.deepEqual(summarize(list, TODAY, 30), {
+		overdue: 2,
+		thisWeek: 1,
+		birthdays: 0,
+		followed: 4,
+	});
+});
+
+test("upcoming birthdays", () => {
+	const list = [
+		contact({ name: "Later", birthday: { year: null, month: 5, day: 1 } }),
+		contact({ name: "Today", birthday: { year: 2000, month: 3, day: 14 } }),
+		contact({ name: "Soon", birthday: { year: null, month: 3, day: 30 } }),
+		contact({ name: "Past", birthday: { year: null, month: 3, day: 1 } }),
+	];
+	const rows = upcomingBirthdays(list, TODAY, 30);
+	assert.deepEqual(
+		rows.map((r) => [r.contact.name, r.inDays, r.age]),
+		[
+			["Today", 0, 26],
+			["Soon", 16, null],
+		],
+	);
+});
+
+test("recording a contact", () => {
+	const fm: Frontmatter = {
+		last_contact: "2026-03-01",
+		contact_snooze_until: "2026-03-20",
+		other: "kept",
+	};
+	recordContact(fm, "2026-02-01", S);
+	assert.equal(
+		fm.last_contact,
+		"2026-03-01",
+		"an earlier date never moves the last contact back",
+	);
+	assert.equal(
+		fm.contact_snooze_until,
+		undefined,
+		"a snooze is no longer needed",
+	);
+	recordContact(fm, TODAY, S);
+	assert.equal(fm.last_contact, TODAY);
+	assert.equal(fm.other, "kept");
+
+	const fresh: Frontmatter = {};
+	recordContact(fresh, TODAY, S);
+	assert.deepEqual({ ...fresh }, { last_contact: TODAY });
+
+	setFrequency(fresh, 14, S);
+	assert.equal(fresh.contact_frequency, 14);
+	setFrequency(fresh, null, S);
+	assert.ok(!("contact_frequency" in fresh));
+
+	assert.equal(snooze(fresh, TODAY, S), "2026-03-21");
+	assert.equal(fresh.contact_snooze_until, "2026-03-21");
+});
+
+test("interaction notes", () => {
+	assert.equal(slugify("Ann-Sophie de Vriés"), "ann-sophie-de-vries");
+	assert.equal(slugify("!!!"), "contact");
+	assert.equal(interactionFolder("People/ann/ann.md"), "People/ann");
+	assert.equal(
+		interactionFolder("People/Ann de Vries.md"),
+		"People/ann-de-vries",
+	);
+	const taken = new Set(["20260314-contact-ann", "20260314-contact-ann-2"]);
+	assert.equal(
+		interactionName(TODAY, "ann", (n) => taken.has(n)),
+		"20260314-contact-ann-3",
+	);
+	assert.equal(
+		interactionName(TODAY, "Bob", () => false),
+		"20260314-contact-bob",
+	);
+
+	const note = interactionNote({
+		date: TODAY,
+		channel: "call",
+		link: "[[ann]]",
+		name: "Ann",
+		note: "Talked about the move.\n\nCall again in May.",
+		settings: {
+			...S,
+			extraProperties: {
+				type: "event",
+				category: "contact",
+				channel: "ignored",
+			},
+		},
+	});
+	assert.equal(
+		note,
+		'---\ntype: event\ncategory: contact\ndate: 2026-03-14\ncontact: "[[ann]]"\nchannel: call\n---\n\n# Call with Ann\n\nTalked about the move.\n\nCall again in May.\n',
+	);
+	assert.equal(summaryOf(note), "Talked about the move.");
+	assert.equal(summaryOf("---\na: 1\n---\n# Title\n"), "");
+	assert.equal(yamlValue("event"), "event");
+	assert.equal(yamlValue("yes"), '"yes"');
+	assert.equal(yamlValue("12"), '"12"');
+	assert.equal(yamlValue("a: b"), '"a: b"');
+});
+
+test("finding a contact", () => {
+	const list = [
+		contact({
+			path: "People/ann/ann.md",
+			slug: "ann",
+			name: "Ann de Vries",
+			aliases: ["Annie"],
+		}),
+		contact({ path: "People/Bob.md", slug: "Bob", name: "Bob" }),
+		contact({ path: "People/bob-2.md", slug: "bob-2", name: "Bob" }),
+	];
+	assert.equal(findContact(list, "ann")?.slug, "ann");
+	assert.equal(findContact(list, "ANNIE")?.slug, "ann");
+	assert.equal(findContact(list, "ann-de-vries")?.slug, "ann");
+	assert.equal(findContact(list, "People/ann/ann")?.slug, "ann");
+	assert.equal(
+		findContact(list, "bob")?.slug,
+		"Bob",
+		"an exact file name wins",
+	);
+	assert.equal(findContact(list, "nobody"), null);
+	assert.equal(findContact(list, " "), null);
+});
+
+test("links", () => {
+	assert.deepEqual(parseUri({}, TODAY), { kind: "dashboard" });
+	assert.deepEqual(parseUri({ contact: "ann" }, TODAY), {
+		kind: "open",
+		contact: "ann",
+	});
+	assert.deepEqual(
+		parseUri({ contact: "ann", channel: "Call", note: "hi" }, TODAY),
+		{ kind: "log", contact: "ann", channel: "call", date: TODAY, note: "hi" },
+	);
+	assert.equal(
+		parseUri({ contact: "ann", channel: "fax" }, TODAY).kind,
+		"error",
+	);
+	assert.equal(
+		parseUri({ contact: "ann", channel: "chat", date: "2026-03-15" }, TODAY)
+			.kind,
+		"error",
+	);
+	assert.equal(
+		parseUri({ contact: "ann", channel: "chat", date: "yesterday" }, TODAY)
+			.kind,
+		"error",
+	);
+});
+
+test("settings", () => {
+	assert.deepEqual(normalizeSettings(undefined), S);
+	const s = normalizeSettings({
+		folder: "/contacts/people/",
+		defaultFrequency: "45",
+		snoozeDays: 0,
+		birthdayDays: "x",
+		properties: { lastContact: " seen ", birthday: "bad key!" },
+		extraProperties: { type: "event", "bad key": "x", n: 3 },
+	});
+	assert.equal(s.folder, "contacts/people");
+	assert.equal(s.defaultFrequency, 45);
+	assert.equal(s.snoozeDays, 7);
+	assert.equal(s.birthdayDays, 30);
+	assert.equal(s.properties.lastContact, "seen");
+	assert.equal(s.properties.birthday, "birthday");
+	assert.deepEqual(s.extraProperties, { type: "event" });
+	assert.deepEqual(
+		parseProperties(
+			"type: event\nnot a line\nbad key: x\nempty:\nsource: keep-in-touch",
+		),
+		{ type: "event", source: "keep-in-touch" },
+	);
+});
+
+test("property names", () => {
+	const p = S.properties;
+	assert.equal(propertyNameError("lastContact", "seen", p), null);
+	assert.ok(propertyNameError("lastContact", "bad key", p));
+	assert.ok(propertyNameError("snooze", "last_contact", p), "two properties on the person's note");
+	assert.ok(propertyNameError("interactionDate", "contact", p));
+	assert.ok(propertyNameError("interactionDate", "channel", p));
+	assert.equal(propertyNameError("interactionDate", "last_contact", p), null, "contact notes are other notes");
+	assert.equal(normalizeSettings({ properties: { snooze: "last_contact", interactionDate: "channel" } }).properties.snooze, "contact_snooze_until");
+	assert.equal(normalizeSettings({ properties: { interactionDate: "channel" } }).properties.interactionDate, "date");
+});
+
+test("limits and case", () => {
+	assert.equal(parseFrequency("100y"), null);
+	assert.equal(normalizeSettings({ snoozeDays: 366 }).snoozeDays, 366);
+	assert.ok(isContactPath("People/Ann/ann.md", "People"));
+	assert.ok(!isContactPath("people/people.md", "People".toLowerCase()));
+	assert.equal(interactionFolder("People/Ann/ann.md"), "People/Ann");
+});

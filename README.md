@@ -1,3 +1,133 @@
 # Keep in Touch
 
-A personal relationship manager for Obsidian. Work in progress.
+A personal relationship manager for Obsidian. See at a glance who you have not spoken to in a while and whose birthday is coming up, and log a contact in a few taps. Every person stays a plain Markdown note you own; every contact you log becomes a small note of its own.
+
+![The dashboard in a dark theme: four tiles, the people who need contact with Contact had and Later buttons, and upcoming birthdays](docs/images/dashboard-dark.png)
+
+> Work in progress, not yet in the community catalog. Tested on desktop (macOS). Screenshots use made-up people.
+
+## What it does
+
+- **Dashboard.** Click the people icon in the ribbon (or run **Keep in Touch: Open dashboard**). Four tiles show who needs contact now, who is due this week, birthdays in the next 30 days and how many people you follow. Below: *Contact needed* (most overdue first), *Birthdays* and *Recent contacts*.
+- **Contact had.** One click on a person opens a small window: choose Chat, Call, In person or Other, the day (today by default) and an optional note. Saving creates one note for that contact and moves the person's last contact forward.
+- **Later.** The alarm button hides someone from *Contact needed* for a week (configurable), without pretending you were in touch.
+- **How often.** Set a frequency per person: every week, every month, every 3 months, a year or any number of days.
+- **In any note.** A `keep-in-touch` code block shows the dashboard, or only the sections you pick.
+- **Your notes, your structure.** It reads the people already in your vault. Rename the properties it uses to match your own.
+- **Private.** No network access, no telemetry.
+
+## Your contacts
+
+Choose the folder in the settings (default `People`). Two layouts work, side by side:
+
+```text
+People/Ann de Vries.md          one note per person
+People/ann/ann.md               a folder per person with a note of the same name
+```
+
+Every note directly in the folder counts as a person, so keep other notes (such as a note with the dashboard) elsewhere.
+
+A person's note keeps a few properties. All are optional; the plugin only writes the ones it owns (last contact, frequency, hidden until) and never touches the rest of the note.
+
+```yaml
+---
+name: Ann de Vries
+birthday: 1990-07-02        # or 07-02 when you do not know the year
+contact_frequency: 30       # days; 2w, 3m and 1y work too
+last_contact: 2026-03-14
+---
+```
+
+Without a known last contact, a followed person is due now. A missing birthday stays unknown.
+
+## Logged contacts
+
+**Contact had** writes one note per contact, next to the person:
+
+```text
+People/ann/20260314-contact-ann/20260314-contact-ann.md
+People/ann-de-vries/20260314-contact-ann-de-vries/20260314-contact-ann-de-vries.md   (for People/Ann de Vries.md)
+```
+
+```markdown
+---
+date: 2026-03-14
+contact: "[[ann]]"
+channel: call
+---
+
+# Call with Ann de Vries
+
+Talked about the move.
+```
+
+The last contact on the dashboard is the latest of the person's `last_contact` and these notes, so a contact note you add by hand counts too. A second contact on the same day gets `-2`, `-3`, and so on. Under *Settings → Contact notes* you can add fixed properties to every contact note, for example `type: event`.
+
+![The log window: Chat, Call, In person or Other, the day and a note](docs/images/log-contact.png)
+
+## In a note
+
+````markdown
+```keep-in-touch
+show: tiles, due
+```
+````
+
+Sections: `tiles`, `due`, `birthdays`, `recent`, in the order you write them. Without a `show:` line the block shows the whole dashboard.
+
+![The dashboard embedded in a weekly review note: tiles and Contact needed](docs/images/embed.png)
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| Open dashboard | Opens the dashboard tab, or switches to it. |
+| Log a contact | For the open person's note, or pick someone first. |
+| Set contact frequency for this contact | On a person's note. |
+| Remind me later about this contact | On a person's note; hides them from *Contact needed* for a week. |
+
+## Links
+
+For shortcuts on a phone, launchers or other apps:
+
+```text
+obsidian://keep-in-touch                                  open the dashboard
+obsidian://keep-in-touch?contact=ann                      open the log window for Ann
+obsidian://keep-in-touch?contact=ann&channel=call         log a call with Ann today
+obsidian://keep-in-touch?contact=ann&channel=chat&note=Sent%20the%20recipe&date=2026-03-13
+```
+
+`contact` matches the note's file name, the `name` property or an alias. `channel` is `chat`, `call`, `in-person` or `other`.
+
+## Settings
+
+| Setting | Default |
+|---|---|
+| Contacts folder | `People` |
+| Default frequency | empty: only people with their own frequency are followed |
+| Later | 7 days |
+| Birthdays ahead | 30 days |
+| Property names | `last_contact`, `contact_frequency`, `birthday`, `contact_snooze_until`, and `date` on contact notes |
+| Extra properties for contact notes | none |
+
+## Privacy and access
+
+Keep in Touch reads and writes notes in your contacts folder only, through Obsidian's own file API. It makes no network requests, collects nothing and has no telemetry.
+
+## Install
+
+There is no release yet. To try it, build from source (`npm ci && npm run build`), copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/keep-in-touch/` and enable **Keep in Touch** under *Settings → Community plugins*.
+
+## Development
+
+```bash
+npm ci
+./scripts/check.sh                                   # manifest, versions, build, tests, official lint
+node scripts/make-fixtures.mjs <test-vault>/People   # made-up people and contacts
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASING.md](RELEASING.md).
+
+## License
+
+[MIT](LICENSE)

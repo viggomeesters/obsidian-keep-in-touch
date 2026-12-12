@@ -1,1 +1,304 @@
-/* Keep in Touch. All classes start with kit-; colours come from the theme. */
+/* Keep in Touch. All classes start with kit-; colours come from the theme.
+ * Tones: red needs contact now, orange this week, purple birthdays, green calm. */
+
+.kit-dashboard {
+	container-type: inline-size;
+	max-width: 760px;
+	margin: 0 auto;
+	padding: var(--size-4-4) var(--size-4-4) var(--size-4-12);
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-4);
+	font-variant-numeric: tabular-nums;
+}
+
+.kit-dashboard.is-embedded {
+	padding: 0;
+	margin: var(--size-4-2) 0;
+	max-width: none;
+}
+
+.kit-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	flex-wrap: wrap;
+}
+
+.kit-dashboard.is-embedded .kit-head {
+	justify-content: flex-end;
+}
+
+.kit-title {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-semibold);
+}
+
+.kit-title-icon,
+.kit-card-icon,
+.kit-tile-icon,
+.kit-row-icon,
+.kit-log-icon {
+	display: inline-flex;
+	color: var(--text-muted);
+}
+
+.kit-head-actions {
+	display: flex;
+	gap: var(--size-4-2);
+}
+
+.kit-dashboard button.kit-log {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.kit-dashboard button.kit-log .kit-log-icon {
+	color: inherit;
+}
+
+/* Tiles */
+
+.kit-tiles {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--size-4-2);
+}
+
+.kit-tone-overdue {
+	--kit-tone: var(--color-red-rgb, 233, 49, 71);
+}
+
+.kit-tone-soon {
+	--kit-tone: var(--color-orange-rgb, 236, 117, 0);
+}
+
+.kit-tone-birthday {
+	--kit-tone: var(--color-purple-rgb, 120, 82, 238);
+}
+
+.kit-tone-calm {
+	--kit-tone: var(--color-green-rgb, 8, 185, 78);
+}
+
+.kit-tile {
+	padding: var(--size-4-3);
+	border-radius: var(--radius-l);
+	border: 1px solid var(--background-modifier-border);
+	background-color: rgba(var(--kit-tone), 0.08);
+}
+
+.kit-tile-top {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.kit-tile-icon {
+	color: rgb(var(--kit-tone));
+}
+
+.kit-tile-icon svg,
+.kit-card-icon svg,
+.kit-row-icon svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.kit-tile-value {
+	margin-top: var(--size-4-1);
+	font-size: 1.8em;
+	font-weight: var(--font-semibold);
+	line-height: 1.1;
+}
+
+.kit-tile-note {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+/* Cards and lists */
+
+.kit-card {
+	padding: var(--size-4-4);
+	border-radius: var(--radius-l);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.kit-card-title {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+	font-weight: var(--font-semibold);
+}
+
+.kit-card p {
+	margin: 0;
+	color: var(--text-muted);
+}
+
+.kit-muted {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.kit-list {
+	display: flex;
+	flex-direction: column;
+}
+
+.kit-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+	padding: var(--size-4-2) 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.kit-row:first-child {
+	border-top: none;
+}
+
+.kit-row-main {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.kit-row-name {
+	font-weight: var(--font-medium);
+}
+
+.kit-dashboard a.kit-link {
+	color: var(--text-normal);
+	text-decoration: none;
+}
+
+.kit-dashboard a.kit-link:hover {
+	color: var(--text-accent);
+	text-decoration: underline;
+}
+
+.kit-row-meta {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.kit-pill {
+	--kit-pill: var(--color-green-rgb, 8, 185, 78);
+	flex: 0 0 auto;
+	padding: 2px var(--size-4-2);
+	border-radius: var(--radius-l);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	white-space: nowrap;
+	background-color: rgba(var(--kit-pill), 0.14);
+}
+
+.kit-pill-overdue,
+.kit-pill-due {
+	--kit-pill: var(--color-red-rgb, 233, 49, 71);
+}
+
+.kit-pill-upcoming {
+	--kit-pill: var(--color-orange-rgb, 236, 117, 0);
+}
+
+.kit-pill-birthday {
+	--kit-pill: var(--color-purple-rgb, 120, 82, 238);
+}
+
+.kit-row-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	flex: 0 0 auto;
+}
+
+.kit-dashboard button.kit-action {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	font-size: var(--font-ui-small);
+}
+
+.kit-dashboard button.kit-action svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+@container (max-width: 520px) {
+	.kit-tiles {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.kit-dashboard button.kit-action .kit-action-label {
+		display: none;
+	}
+}
+
+/* Modals */
+
+.kit-modal {
+	max-width: 480px;
+}
+
+.kit-section {
+	margin: 0 0 var(--size-4-2);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+.kit-choices {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+}
+
+.kit-choices.kit-choices-wide {
+	grid-template-columns: repeat(3, 1fr);
+}
+
+.kit-modal button.kit-choice {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-1);
+	height: auto;
+	min-height: 56px;
+	padding: var(--size-4-2);
+	white-space: normal;
+}
+
+.kit-modal button.kit-choice.is-selected {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.kit-choice-icon {
+	display: inline-flex;
+}
+
+.kit-note {
+	width: 100%;
+	resize: vertical;
+}
+
+.kit-modal-footer {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: var(--size-4-3);
+}
