@@ -82,7 +82,7 @@ To match your vault's conventions, point *Settings → Contact notes → Templat
 | `{{note}}` | what you typed |
 | `{{folder}}`, `{{folderUrl}}` | the new note's folder, and its `file://` address on desktop |
 
-Whatever the template holds, the plugin makes sure the date, `contact` and `channel` properties are set, so the contact counts on the dashboard.
+In the properties, each value is written so the YAML stays valid (quoted where needed). `{{folderUrl}}` is empty on mobile. Whatever the template holds, the plugin makes sure the date, `contact` and `channel` properties are set, so the contact counts on the dashboard.
 
 ![The log window: Chat, Call, In person or Other, the day and a note](docs/images/log-contact.png)
 
