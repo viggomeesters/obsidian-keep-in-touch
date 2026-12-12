@@ -996,30 +996,6 @@ export function ownChanges(before: Frontmatter, after: Frontmatter, settings: Se
 
 // ---- Action items and the people wall -------------------------------------------
 
-export type ActionItem =
-	| { kind: "occasion"; contact: Contact; occasion: Occasion }
-	| { kind: "contact"; contact: Contact; due: Due };
-
-/**
- * What needs doing today: anniversaries of today first (until a contact with
- * that person is logged today), then everyone due, the longest overdue first.
- * Someone without a known last contact counts as overdue the longest.
- */
-export function actionItems(contacts: Contact[], today: string): ActionItem[] {
-	const occasions: ActionItem[] = (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? [])
-		.filter((o) => o.contact.lastContact !== today)
-		.map((occasion) => ({ kind: "occasion", contact: occasion.contact, occasion }));
-	// Someone with an anniversary today has one bar: congratulating is the contact.
-	const celebrating = new Set(occasions.map((o) => o.contact.path));
-	const due: ActionItem[] = contacts
-		.filter((contact) => !celebrating.has(contact.path))
-		.map((contact) => ({ contact, due: dueOf(contact, today) }))
-		.filter(({ due }) => due.state === "overdue" || due.state === "due")
-		.sort((a, b) => (a.due.inDays ?? -Infinity) - (b.due.inDays ?? -Infinity) || a.contact.name.localeCompare(b.contact.name))
-		.map(({ contact, due }) => ({ kind: "contact", contact, due }));
-	return [...occasions, ...due];
-}
-
 /** Everyone followed, in a fixed order: the most frequent contact first, then by name. */
 export function peopleWall(contacts: Contact[]): Contact[] {
 	return contacts
