@@ -9,6 +9,7 @@ import {
 	DEFAULT_SETTINGS,
 	parseFrequency,
 	parseProperties,
+	propertyNameError,
 	type PropertyNames,
 } from "./contacts.ts";
 import type KeepInTouch from "./main.ts";
@@ -20,7 +21,7 @@ const DEFAULT_FREQ_DESC =
 const SNOOZE_DESC = "How many days Later hides someone from Contact needed.";
 const BIRTHDAY_DESC = "How many days ahead the birthdays section looks.";
 const EXTRA_DESC =
-	"One key: value per line, added to every contact note the plugin writes. For vault rules, for example type: event. Leave empty if you do not need it.";
+	"One key: value per line, added to every contact note the plugin writes (the notes Contact had creates, not the person's own note). For vault rules, for example type: event. Leave empty if you do not need it.";
 
 const PROPERTY_ROWS: {
 	key: keyof PropertyNames;
@@ -199,9 +200,14 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 				.setValue(properties[key])
 				.onChange(async (value) => {
 					const clean = value.trim();
-					properties[key] = /^[A-Za-z0-9_-]+$/.test(clean)
-						? clean
-						: DEFAULT_SETTINGS.properties[key];
+					const error = clean ? propertyNameError(key, clean, properties) : null;
+					if (error) {
+						text.inputEl.setCustomValidity(error);
+						text.inputEl.reportValidity();
+						return;
+					}
+					text.inputEl.setCustomValidity("");
+					properties[key] = clean || DEFAULT_SETTINGS.properties[key];
 					await this.plugin.saveSettings();
 				}),
 		);

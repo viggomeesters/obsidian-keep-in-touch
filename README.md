@@ -25,6 +25,8 @@ People/Ann de Vries.md          one note per person
 People/ann/ann.md               a folder per person with a note of the same name
 ```
 
+Every note directly in the folder counts as a person, so keep other notes (such as a note with the dashboard) elsewhere.
+
 A person's note keeps a few properties. All are optional; the plugin only writes the ones it owns (last contact, frequency, hidden until) and never touches the rest of the note.
 
 ```yaml

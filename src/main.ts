@@ -31,8 +31,11 @@ import {
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
 import { ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
 import { KeepInTouchSettingTab } from "./settings.ts";
+import { PartialSave, saveFailure } from "./errors.ts";
 
 export const URI_ACTION = "keep-in-touch";
+
+
 
 /** Everything the dashboard needs, read once from the metadata cache. */
 export interface Snapshot {
@@ -134,7 +137,7 @@ export default class KeepInTouch extends Plugin {
 	/** The contact a note's `contact` property links to, if it resolves to a contact. */
 	private linkedContact(file: TFile): string | null {
 		const cache = this.app.metadataCache.getFileCache(file);
-		const link = cache?.frontmatterLinks?.find((l) => l.key === "contact");
+		const link = cache?.frontmatterLinks?.find((l) => l.key === "contact" || l.key.startsWith("contact."));
 		if (!link) return null;
 		const target = this.app.metadataCache.getFirstLinkpathDest(
 			link.link.split("#")[0],
@@ -201,7 +204,8 @@ export default class KeepInTouch extends Plugin {
 	activeContact(): Contact | null {
 		const file = this.app.workspace.getActiveFile();
 		if (!file || !isContactPath(file.path, this.folder())) return null;
-		return this.snapshot().contacts.find((c) => c.path === file.path) ?? null;
+		// Only this note: the palette checks this on every keystroke.
+		return toContact(file.path, this.frontmatter(file), this.settings, null);
 	}
 
 	private withActiveContact(
@@ -279,7 +283,8 @@ export default class KeepInTouch extends Plugin {
 			const folder = normalizePath(`${parent}/${name}`);
 			const path = normalizePath(`${folder}/${name}.md`);
 			await this.ensureFolder(folder);
-			const link = this.app.fileManager.generateMarkdownLink(file, path);
+			// Always a wikilink: Obsidian indexes links in properties only in that form.
+			const link = `[[${this.app.metadataCache.fileToLinktext(file, path, true)}]]`;
 			await this.app.vault.create(
 				path,
 				interactionNote({
@@ -291,9 +296,11 @@ export default class KeepInTouch extends Plugin {
 					settings: this.settings,
 				}),
 			);
-			await this.changeContact(contact, (fm) =>
-				recordContact(fm, date, this.settings),
-			);
+			try {
+				await this.changeContact(contact, (fm) => recordContact(fm, date, this.settings));
+			} catch (error) {
+				throw new PartialSave(path, error);
+			}
 			return path;
 		});
 	}
@@ -341,6 +348,34 @@ export default class KeepInTouch extends Plugin {
 		}
 	}
 
+	/** Resolves after the layout is ready, so a link that starts Obsidian waits for the vault. */
+	private whenLayoutReady(): Promise<void> {
+		return new Promise((resolve) => this.app.workspace.onLayoutReady(resolve));
+	}
+
+	/** Resolves on the next full index of the vault, or after `ms`, whichever comes first. */
+	private nextIndex(ms: number): Promise<void> {
+		return new Promise((resolve) => {
+			const ref = this.app.metadataCache.on("resolved", done);
+			const timer = window.setTimeout(done, ms);
+			const cache = this.app.metadataCache;
+			function done(): void {
+				window.clearTimeout(timer);
+				cache.offref(ref);
+				resolve();
+			}
+		});
+	}
+
+	/** The contact a link names; on a cold start the index may still be filling, so it tries once more after it. */
+	private async findForLink(query: string): Promise<Contact | null> {
+		await this.whenLayoutReady();
+		const found = findContact(this.snapshot().contacts, query);
+		if (found) return found;
+		await this.nextIndex(5000);
+		return findContact(this.snapshot().contacts, query);
+	}
+
 	private async handleUri(params: ObsidianProtocolData): Promise<void> {
 		const action = parseUri(params, dateKey(new Date()));
 		if (action.kind === "error") {
@@ -351,7 +386,7 @@ export default class KeepInTouch extends Plugin {
 			await this.openDashboard();
 			return;
 		}
-		const contact = findContact(this.snapshot().contacts, action.contact);
+		const contact = await this.findForLink(action.contact);
 		if (!contact) {
 			new Notice(
 				`Keep in touch: no single contact matches "${action.contact}".`,
@@ -369,9 +404,7 @@ export default class KeepInTouch extends Plugin {
 			);
 		} catch (error) {
 			console.error("Keep in touch: could not save", error);
-			new Notice(
-				`Keep in touch: could not save the contact with ${contact.name}.`,
-			);
+			new Notice(saveFailure(contact.name, error));
 		}
 	}
 

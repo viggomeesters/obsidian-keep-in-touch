@@ -20,6 +20,7 @@ import {
 	parseFrequency,
 	parseProperties,
 	parseUri,
+	propertyNameError,
 	readDate,
 	recordContact,
 	relativeDays,
@@ -449,4 +450,24 @@ test("settings", () => {
 		),
 		{ type: "event", source: "keep-in-touch" },
 	);
+});
+
+test("property names", () => {
+	const p = S.properties;
+	assert.equal(propertyNameError("lastContact", "seen", p), null);
+	assert.ok(propertyNameError("lastContact", "bad key", p));
+	assert.ok(propertyNameError("snooze", "last_contact", p), "two properties on the person's note");
+	assert.ok(propertyNameError("interactionDate", "contact", p));
+	assert.ok(propertyNameError("interactionDate", "channel", p));
+	assert.equal(propertyNameError("interactionDate", "last_contact", p), null, "contact notes are other notes");
+	assert.equal(normalizeSettings({ properties: { snooze: "last_contact", interactionDate: "channel" } }).properties.snooze, "contact_snooze_until");
+	assert.equal(normalizeSettings({ properties: { interactionDate: "channel" } }).properties.interactionDate, "date");
+});
+
+test("limits and case", () => {
+	assert.equal(parseFrequency("100y"), null);
+	assert.equal(normalizeSettings({ snoozeDays: 366 }).snoozeDays, 366);
+	assert.ok(isContactPath("People/Ann/ann.md", "People"));
+	assert.ok(!isContactPath("people/people.md", "People".toLowerCase()));
+	assert.equal(interactionFolder("People/Ann/ann.md"), "People/Ann");
 });

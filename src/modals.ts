@@ -18,6 +18,7 @@ import {
 	type Contact,
 } from "./contacts.ts";
 import type KeepInTouch from "./main.ts";
+import { saveFailure } from "./errors.ts";
 
 /** Pick a contact by name or alias. */
 export class ContactSuggest extends FuzzySuggestModal<Contact> {
@@ -141,9 +142,7 @@ export class LogModal extends Modal {
 			this.close();
 		} catch (error) {
 			console.error("Keep in touch: could not save", error);
-			new Notice(
-				`Keep in touch: could not save the contact with ${this.contact.name}.`,
-			);
+			new Notice(saveFailure(this.contact.name, error));
 		} finally {
 			this.saving = false;
 		}

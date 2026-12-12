@@ -53,6 +53,23 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const KEY = /^[A-Za-z0-9_-]+$/;
 
+/** The longest frequency and snooze, in days. */
+export const MAX_DAYS = 3660;
+
+/** Properties every contact note has; the date property may not reuse them. */
+const INTERACTION_KEYS = ["contact", "channel"];
+
+/**
+ * Why `value` cannot be the property name for `key`, or null when it can:
+ * a valid key, not used for another of the plugin's properties.
+ */
+export function propertyNameError(key: keyof PropertyNames, value: string, current: PropertyNames): string | null {
+	if (!KEY.test(value)) return "Use letters, digits, - and _ only.";
+	if (key === "interactionDate" && INTERACTION_KEYS.includes(value)) return `"${value}" is already used on contact notes.`;
+	const clash = (Object.keys(current) as (keyof PropertyNames)[]).find((other) => other !== key && other !== "interactionDate" && key !== "interactionDate" && current[other] === value);
+	return clash ? `"${value}" is already used for another property.` : null;
+}
+
 function count(value: unknown, fallback: number, max: number): number {
 	const n =
 		typeof value === "number"
@@ -83,8 +100,7 @@ export function normalizeSettings(data: unknown): Settings {
 	const properties = { ...DEFAULT_SETTINGS.properties };
 	for (const key of Object.keys(properties) as (keyof PropertyNames)[]) {
 		const value = props[key];
-		if (typeof value === "string" && KEY.test(value.trim()))
-			properties[key] = value.trim();
+		if (typeof value === "string" && propertyNameError(key, value.trim(), properties) === null) properties[key] = value.trim();
 	}
 	const extra: Record<string, string> = {};
 	if (raw.extraProperties && typeof raw.extraProperties === "object") {
@@ -102,10 +118,10 @@ export function normalizeSettings(data: unknown): Settings {
 		defaultFrequency: count(
 			raw.defaultFrequency,
 			DEFAULT_SETTINGS.defaultFrequency,
-			3660,
+			MAX_DAYS,
 		),
 		snoozeDays:
-			count(raw.snoozeDays, DEFAULT_SETTINGS.snoozeDays, 365) ||
+			count(raw.snoozeDays, DEFAULT_SETTINGS.snoozeDays, 366) ||
 			DEFAULT_SETTINGS.snoozeDays,
 		birthdayDays:
 			count(raw.birthdayDays, DEFAULT_SETTINGS.birthdayDays, 366) ||
@@ -197,7 +213,7 @@ export function parseFrequency(value: unknown): number | null {
 	if (unit && !/^(d|days?|w|weeks?|m|mo|months?|y|years?)$/.test(unit))
 		return null;
 	const days = Math.round(Number(m[1]) * UNIT_DAYS[letter]);
-	return days >= 1 ? days : null;
+	return days >= 1 && days <= MAX_DAYS ? days : null;
 }
 
 /** "every 2 weeks", "every month", "every 45 days". */
@@ -352,8 +368,8 @@ export function isContactPath(path: string, folder: string): boolean {
 	const parts = path.slice(prefix.length).split("/");
 	const name = parts[parts.length - 1].replace(/\.md$/, "");
 	if (/^\d{8}/.test(name)) return false;
-	if (parts.length === 1) return name !== root.split("/").pop();
-	return parts.length === 2 && parts[0] === name;
+	if (parts.length === 1) return name.toLowerCase() !== (root.split("/").pop() ?? "").toLowerCase();
+	return parts.length === 2 && parts[0].toLowerCase() === name.toLowerCase();
 }
 
 export type DueState =
@@ -495,7 +511,7 @@ export function slugify(value: string): string {
 export function interactionFolder(contactPath: string): string {
 	const parts = contactPath.split("/");
 	const name = parts[parts.length - 1].replace(/\.md$/, "");
-	if (parts.length >= 2 && parts[parts.length - 2] === name)
+	if (parts.length >= 2 && parts[parts.length - 2].toLowerCase() === name.toLowerCase())
 		return parts.slice(0, -1).join("/");
 	return [...parts.slice(0, -1), slugify(name)].join("/");
 }
