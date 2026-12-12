@@ -7,6 +7,10 @@ import {
 } from "obsidian";
 import {
 	BIRTHDAY,
+	dueOf,
+	healthOf,
+	peopleWall,
+	actionItems,
 	CHANNEL_INFO,
 	colourIndex,
 	dateKey,
@@ -15,7 +19,6 @@ import {
 	describeYears,
 	initials,
 	monthDays,
-	needingContact,
 	occasionsInMonth,
 	progressOf,
 	relativeDays,
@@ -37,6 +40,7 @@ export const DASHBOARD_VIEW = "keep-in-touch-dashboard";
 export const SECTIONS = [
 	"tiles",
 	"due",
+	"people",
 	"calendar",
 	"birthdays",
 	"recent",
@@ -47,7 +51,8 @@ export type Section = (typeof SECTIONS)[number];
 const SECTION_ALIASES: Record<string, Section> = {
 	anniversaries: "birthdays",
 	upcoming: "birthdays",
-	people: "due",
+	actions: "due",
+	wall: "people",
 };
 
 /** How many interactions the recent list shows. */
@@ -147,6 +152,7 @@ export class Dashboard {
 		for (const section of this.sections) {
 			if (section === "tiles") this.tiles(root, snapshot, today);
 			if (section === "due") this.due(root, snapshot, today);
+			if (section === "people") this.people(root, snapshot, today);
 			if (section === "calendar") this.calendar(root, snapshot, today);
 			if (section === "birthdays") this.upcoming(root, snapshot, today);
 			if (section === "recent") this.recent(root, snapshot, today, generation);
@@ -333,56 +339,97 @@ export class Dashboard {
 
 	// ---- Contact needed -----------------------------------------------------
 
+	/** What needs doing now, as bars: today's anniversaries, then the longest overdue first. */
 	private due(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const card = this.card(root, "Contact needed", "alarm-clock");
-		const rows = needingContact(snapshot.contacts, today);
-		if (!rows.length) {
+		const items = actionItems(snapshot.contacts, today);
+		if (!items.length) {
 			card.createDiv({
 				cls: "kit-muted",
 				text: snapshot.contacts.some((c) => c.frequency !== null)
-					? "Everyone is up to date."
+					? "Nothing to do today. Everyone is up to date."
 					: "Set how often you want to be in touch with someone: open their note and run Set contact frequency.",
 			});
 			return;
 		}
+		const list = card.createDiv({ cls: "kit-bars" });
+		for (const item of items) {
+			if (item.kind === "occasion") this.occasionBar(list, item.occasion);
+			else this.contactBar(list, item.contact, item.due, today);
+		}
+	}
+
+	private occasionBar(list: HTMLElement, o: Occasion): void {
+		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-occasion", kindClass(o.label)] });
+		const face = this.face(bar, o.contact, "m");
+		face.addClass("kit-face-kind", kindClass(o.label));
+		const main = bar.createDiv({ cls: "kit-bar-main" });
+		const title = main.createDiv({ cls: "kit-bar-title" });
+		setIcon(title.createSpan({ cls: "kit-bar-icon", attr: { "aria-hidden": "true" } }), o.label === BIRTHDAY ? "cake" : "party-popper");
+		this.nameLink(title, o.contact);
+		const years = describeYears(o);
+		main.createDiv({ cls: "kit-bar-meta", text: `${o.label} today${years ? ` · ${years}` : ""}` });
+		const actions = bar.createDiv({ cls: "kit-bar-actions" });
+		const done = actions.createEl("button", {
+			cls: "kit-action mod-cta",
+			attr: { "aria-label": `Log that you congratulated ${o.contact.name}`, "data-focus": `cong:${o.contact.path}:${o.label}` },
+		});
+		setIcon(done.createSpan({ attr: { "aria-hidden": "true" } }), "check");
+		done.createSpan({ cls: "kit-action-label", text: "Congratulated" });
+		done.addEventListener("click", () => this.plugin.openLog(o.contact));
+	}
+
+	private contactBar(list: HTMLElement, contact: Contact, due: Due, today: string): void {
+		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-contact"] });
+		this.face(bar, contact, "m");
+		const main = bar.createDiv({ cls: "kit-bar-main" });
+		const title = main.createDiv({ cls: "kit-bar-title" });
+		this.nameLink(title, contact);
+		title.createSpan({ cls: ["kit-pill", `kit-pill-${due.state}`], text: dueText(due) });
+		const last = this.lastContactText(contact, today);
+		main.createDiv({ cls: "kit-bar-meta", text: due.date ? `Due since ${longDate(due.date)} · ${last}` : last });
+		const actions = bar.createDiv({ cls: "kit-bar-actions" });
+		this.contactButtons(actions, contact);
+	}
+
+	private contactButtons(actions: HTMLElement, contact: Contact): void {
+		const had = actions.createEl("button", {
+			cls: "kit-action",
+			attr: { "aria-label": `Log a contact with ${contact.name}`, "data-focus": `had:${contact.path}` },
+		});
+		setIcon(had.createSpan({ attr: { "aria-hidden": "true" } }), "check");
+		had.createSpan({ cls: "kit-action-label", text: "Contact had" });
+		had.addEventListener("click", () => this.plugin.openLog(contact));
+		const later = actions.createEl("button", {
+			cls: "kit-action clickable-icon",
+			attr: { "aria-label": `Remind me about ${contact.name} in ${this.plugin.settings.snoozeDays} days`, "data-focus": `later:${contact.path}` },
+		});
+		setIcon(later, "alarm-clock-off");
+		later.addEventListener("click", () => void this.plugin.snoozeContact(contact));
+	}
+
+	/** Everyone followed, always in the same order (most frequent first), coloured by how they are doing. */
+	private people(root: HTMLElement, snapshot: Snapshot, today: string): void {
+		const people = peopleWall(snapshot.contacts);
+		if (!people.length) return;
+		const card = this.card(root, "People", "users");
+		const legend = card.createDiv({ cls: "kit-legend kit-health-legend" });
+		for (const [health, label] of [["ok", "Fine"], ["soon", "Due within a week"], ["neglected", "Needs contact"]] as const) {
+			const item = legend.createSpan({ cls: "kit-legend-item" });
+			item.createSpan({ cls: ["kit-legend-dot", `kit-health-${health}`] });
+			item.createSpan({ text: label });
+		}
 		const grid = card.createDiv({ cls: "kit-people" });
-		for (const { contact, due } of rows) {
-			const person = grid.createDiv({
-				cls: ["kit-person", `kit-person-${due.state}`],
-			});
+		for (const contact of people) {
+			const due = dueOf(contact, today);
+			const health = healthOf(due);
+			const person = grid.createDiv({ cls: ["kit-person", `kit-person-${health}`] });
 			this.ringFace(person, contact, due, today);
 			const body = person.createDiv({ cls: "kit-person-body" });
 			this.nameLink(body, contact);
-			body.createDiv({
-				cls: "kit-person-meta",
-				text: this.lastContactText(contact, today),
-			});
-			body.createSpan({
-				cls: ["kit-pill", `kit-pill-${due.state}`],
-				text: dueText(due),
-			});
-			const actions = person.createDiv({ cls: "kit-person-actions" });
-			const had = actions.createEl("button", {
-				cls: "kit-action",
-				attr: {
-					"aria-label": `Log a contact with ${contact.name}`,
-					"data-focus": `had:${contact.path}`,
-				},
-			});
-			setIcon(had.createSpan({ attr: { "aria-hidden": "true" } }), "check");
-			had.createSpan({ cls: "kit-action-label", text: "Contact had" });
-			had.addEventListener("click", () => this.plugin.openLog(contact));
-			const later = actions.createEl("button", {
-				cls: "kit-action clickable-icon",
-				attr: {
-					"aria-label": `Remind me about ${contact.name} in ${this.plugin.settings.snoozeDays} days`,
-				},
-			});
-			setIcon(later, "alarm-clock-off");
-			later.addEventListener(
-				"click",
-				() => void this.plugin.snoozeContact(contact),
-			);
+			body.createDiv({ cls: "kit-person-meta", text: this.lastContactText(contact, today) });
+			body.createSpan({ cls: ["kit-pill", `kit-pill-${due.state}`], text: due.state === "snoozed" ? "Later" : dueText(due) });
+			this.contactButtons(person.createDiv({ cls: "kit-person-actions" }), contact);
 		}
 	}
 

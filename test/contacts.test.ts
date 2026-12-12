@@ -21,6 +21,10 @@ import {
 	parseProperties,
 	parseUri,
 	fillTemplate,
+	todaysOccasions,
+	actionItems,
+	peopleWall,
+	healthOf,
 	ownChanges,
 	setProperties,
 	fileUrl,
@@ -636,4 +640,35 @@ test("own property lines: edge cases", () => {
 	assert.equal(setProperties("---\nlast_contact: 2026-01-01 # met Jan\n---\n", { last_contact: "2026-02-02" }), "---\nlast_contact: 2026-02-02 # met Jan\n---\n");
 	assert.equal(setProperties("---\n---\n", { note: "123" }), '---\nnote: "123"\n---\n');
 	assert.equal(setProperties("---\n---\n", { note: ".nan" }), '---\nnote: ".nan"\n---\n');
+});
+
+test("action items and the people wall", () => {
+	const list = [
+		contact({ path: "a.md", name: "Week late", frequency: 7, lastContact: "2026-03-01" }),
+		contact({ path: "b.md", name: "Long late", frequency: 30, lastContact: "2026-01-01" }),
+		contact({ path: "c.md", name: "Never", frequency: 90 }),
+		contact({ path: "d.md", name: "Fine", frequency: 14, lastContact: "2026-03-13" }),
+		contact({ path: "e.md", name: "Soon", frequency: 14, lastContact: "2026-03-05" }),
+		contact({ path: "f.md", name: "Birthday", anniversaries: [{ year: 1990, month: 3, day: 14, label: "Birthday" }] }),
+		contact({ path: "g.md", name: "Done today", lastContact: TODAY, anniversaries: [{ year: null, month: 3, day: 14, label: "Wedding" }] }),
+	];
+	assert.deepEqual(
+		actionItems(list, TODAY).map((a) => `${a.kind}:${a.contact.name}`),
+		["occasion:Birthday", "contact:Never", "contact:Long late", "contact:Week late"],
+	);
+	assert.deepEqual(peopleWall(list).map((c) => c.name), ["Week late", "Fine", "Soon", "Long late", "Never"]);
+	assert.equal(healthOf(dueOf(list[3], TODAY)), "ok");
+	assert.equal(healthOf(dueOf(list[4], TODAY)), "soon");
+	assert.equal(healthOf(dueOf(list[0], TODAY)), "neglected");
+});
+
+test("today's anniversaries", () => {
+	const list = [
+		contact({ name: "Ann", anniversaries: [{ year: 1990, month: 3, day: 14, label: "Birthday" }] }),
+		contact({ name: "Bo", lastContact: TODAY, anniversaries: [{ year: null, month: 3, day: 14, label: "Birthday" }] }),
+		contact({ name: "Cy", anniversaries: [{ year: null, month: 3, day: 15, label: "Birthday" }] }),
+	];
+	assert.deepEqual(todaysOccasions(list, TODAY).map((o) => [o.contact.name, o.years]), [["Ann", 36]]);
+	assert.equal(normalizeSettings({}).anniversaryReminder, true);
+	assert.equal(normalizeSettings({ anniversaryReminder: false }).anniversaryReminder, false);
 });

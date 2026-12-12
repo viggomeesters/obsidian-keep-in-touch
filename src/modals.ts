@@ -14,6 +14,10 @@ import {
 	FREQUENCY_CHOICES,
 	isDateKey,
 	parseFrequency,
+	BIRTHDAY,
+	colourIndex,
+	describeYears,
+	type Occasion,
 	type Channel,
 	type Contact,
 } from "./contacts.ts";
@@ -226,5 +230,46 @@ export class FrequencyModal extends Modal {
 				`Keep in touch: could not update ${this.contact.name}. Nothing was changed.`,
 			);
 		}
+	}
+}
+
+/** Today's birthdays and other anniversaries, shown once a day. */
+export class AnniversaryModal extends Modal {
+	constructor(
+		app: App,
+		private readonly plugin: KeepInTouch,
+		private readonly occasions: Occasion[],
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.modalEl.addClass("kit-modal", "kit-reminder");
+		const count = this.occasions.length;
+		this.setTitle(count === 1 ? "An anniversary today" : `${count} anniversaries today`);
+		const list = this.contentEl.createDiv({ cls: "kit-reminder-list" });
+		for (const o of this.occasions) {
+			const row = list.createDiv({ cls: ["kit-reminder-row", o.label === BIRTHDAY ? "kit-kind-birthday" : `kit-kind-${colourIndex(o.label, 5)}`] });
+			setIcon(row.createSpan({ cls: "kit-reminder-icon", attr: { "aria-hidden": "true" } }), o.label === BIRTHDAY ? "cake" : "party-popper");
+			const text = row.createDiv({ cls: "kit-reminder-text" });
+			text.createDiv({ cls: "kit-reminder-name", text: o.contact.name });
+			const years = describeYears(o);
+			text.createDiv({ cls: "kit-reminder-meta", text: `${o.label}${years ? ` · ${years}` : ""}` });
+			const done = row.createEl("button", { cls: "mod-cta", text: "Congratulated" });
+			done.addEventListener("click", () => {
+				this.close();
+				this.plugin.openLog(o.contact);
+			});
+		}
+		const footer = this.contentEl.createDiv({ cls: "kit-modal-footer" });
+		const open = footer.createEl("button", { text: "Open dashboard" });
+		open.addEventListener("click", () => {
+			this.close();
+			void this.plugin.openDashboard();
+		});
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 }

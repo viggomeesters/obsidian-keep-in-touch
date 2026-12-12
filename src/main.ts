@@ -28,6 +28,7 @@ import {
 	clockTime,
 	completeInteraction,
 	fillTemplate,
+	todaysOccasions,
 	ownChanges,
 	setProperties,
 	fileUrl,
@@ -39,7 +40,7 @@ import {
 	type TemplateValues,
 } from "./contacts.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
-import { ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
+import { AnniversaryModal, ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
 import { KeepInTouchSettingTab } from "./settings.ts";
 import { PartialSave, saveFailure } from "./errors.ts";
 
@@ -101,7 +102,25 @@ export default class KeepInTouch extends Plugin {
 			(params) => void this.handleUri(params),
 		);
 		this.addSettingTab(new KeepInTouchSettingTab(this.app, this));
+		this.addCommand({ id: "anniversaries-today", name: "Show today's anniversaries", callback: () => this.showAnniversaries(true) });
 		this.watch();
+		// Once the vault is indexed, and again when the day turns while Obsidian stays open.
+		this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.showAnniversaries(false), 3000));
+		this.registerInterval(window.setInterval(() => this.showAnniversaries(false), 30 * 60_000));
+	}
+
+	/** Shows today's anniversaries: on request always, else once per day on this device when the setting is on. */
+	showAnniversaries(asked: boolean): void {
+		const today = dateKey(new Date());
+		const key = "keep-in-touch-reminded";
+		if (!asked && (!this.settings.anniversaryReminder || this.app.loadLocalStorage(key) === today)) return;
+		const occasions = todaysOccasions(this.snapshot().contacts, today);
+		if (!occasions.length) {
+			if (asked) new Notice("Keep in touch: no anniversaries today.");
+			return;
+		}
+		this.app.saveLocalStorage(key, today);
+		new AnniversaryModal(this.app, this, occasions).open();
 	}
 
 	onunload(): void {
