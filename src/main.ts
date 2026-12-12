@@ -58,6 +58,7 @@ export interface Snapshot {
 }
 
 export default class KeepInTouch extends Plugin {
+	private unloaded = false;
 	settings: Settings = normalizeSettings(undefined);
 
 	async onload(): Promise<void> {
@@ -105,7 +106,8 @@ export default class KeepInTouch extends Plugin {
 		this.addCommand({ id: "anniversaries-today", name: "Show today's anniversaries", callback: () => this.showAnniversaries(true) });
 		this.watch();
 		// Once the vault is indexed, and again when the day turns while Obsidian stays open.
-		this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.showAnniversaries(false), 3000));
+		// After the first full index, so a partly read vault never marks the day as shown.
+		this.app.workspace.onLayoutReady(() => void this.nextIndex(8000).then(() => this.showAnniversaries(false)));
 		this.registerInterval(window.setInterval(() => this.showAnniversaries(false), 30 * 60_000));
 	}
 
@@ -113,6 +115,7 @@ export default class KeepInTouch extends Plugin {
 	showAnniversaries(asked: boolean): void {
 		const today = dateKey(new Date());
 		const key = "keep-in-touch-reminded";
+		if (this.unloaded) return;
 		if (!asked && (!this.settings.anniversaryReminder || this.app.loadLocalStorage(key) === today)) return;
 		const occasions = todaysOccasions(this.snapshot().contacts, today);
 		if (!occasions.length) {
@@ -124,6 +127,7 @@ export default class KeepInTouch extends Plugin {
 	}
 
 	onunload(): void {
+		this.unloaded = true;
 		if (this.timer !== null) window.clearTimeout(this.timer);
 		this.timer = null;
 		this.listeners.clear();

@@ -651,12 +651,13 @@ test("action items and the people wall", () => {
 		contact({ path: "e.md", name: "Soon", frequency: 14, lastContact: "2026-03-05" }),
 		contact({ path: "f.md", name: "Birthday", anniversaries: [{ year: 1990, month: 3, day: 14, label: "Birthday" }] }),
 		contact({ path: "g.md", name: "Done today", lastContact: TODAY, anniversaries: [{ year: null, month: 3, day: 14, label: "Wedding" }] }),
+		contact({ path: "h.md", name: "Late with birthday", frequency: 7, lastContact: "2026-01-01", anniversaries: [{ year: null, month: 3, day: 14, label: "Birthday" }] }),
 	];
 	assert.deepEqual(
 		actionItems(list, TODAY).map((a) => `${a.kind}:${a.contact.name}`),
-		["occasion:Birthday", "contact:Never", "contact:Long late", "contact:Week late"],
+		["occasion:Birthday", "occasion:Late with birthday", "contact:Never", "contact:Long late", "contact:Week late"],
 	);
-	assert.deepEqual(peopleWall(list).map((c) => c.name), ["Week late", "Fine", "Soon", "Long late", "Never"]);
+	assert.deepEqual(peopleWall(list).map((c) => c.name), ["Late with birthday", "Week late", "Fine", "Soon", "Long late", "Never"]);
 	assert.equal(healthOf(dueOf(list[3], TODAY)), "ok");
 	assert.equal(healthOf(dueOf(list[4], TODAY)), "soon");
 	assert.equal(healthOf(dueOf(list[0], TODAY)), "neglected");

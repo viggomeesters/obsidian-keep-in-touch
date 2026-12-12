@@ -1009,7 +1009,10 @@ export function actionItems(contacts: Contact[], today: string): ActionItem[] {
 	const occasions: ActionItem[] = (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? [])
 		.filter((o) => o.contact.lastContact !== today)
 		.map((occasion) => ({ kind: "occasion", contact: occasion.contact, occasion }));
+	// Someone with an anniversary today has one bar: congratulating is the contact.
+	const celebrating = new Set(occasions.map((o) => o.contact.path));
 	const due: ActionItem[] = contacts
+		.filter((contact) => !celebrating.has(contact.path))
 		.map((contact) => ({ contact, due: dueOf(contact, today) }))
 		.filter(({ due }) => due.state === "overdue" || due.state === "due")
 		.sort((a, b) => (a.due.inDays ?? -Infinity) - (b.due.inDays ?? -Infinity) || a.contact.name.localeCompare(b.contact.name))
@@ -1037,4 +1040,9 @@ export function healthOf(due: Due): Health {
 /** Today's anniversaries that still need congratulating (no contact logged with that person today). */
 export function todaysOccasions(contacts: Contact[], today: string): Occasion[] {
 	return (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? []).filter((o) => o.contact.lastContact !== today);
+}
+
+/** The CSS class for an anniversary's kind: birthdays one colour, other labels one of five. */
+export function kindClass(label: string): string {
+	return label === BIRTHDAY ? "kit-kind-birthday" : `kit-kind-${colourIndex(label, 5)}`;
 }

@@ -7,6 +7,7 @@ import {
 } from "obsidian";
 import {
 	BIRTHDAY,
+	kindClass,
 	dueOf,
 	healthOf,
 	peopleWall,
@@ -59,8 +60,6 @@ const SECTION_ALIASES: Record<string, Section> = {
 const RECENT = 10;
 /** Avatar colours, picked per name; the theme's own colours. */
 const FACE_TONES = 8;
-/** Colours for kinds of anniversary other than birthdays. */
-const KIND_TONES = 5;
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** The sections a `show:` line picks, in its order; null when there is no line or it names no known section. */
@@ -79,12 +78,6 @@ export function pickedSections(source: string): Section[] | null {
 	return picked.length ? [...new Set(picked)] : null;
 }
 
-/** The CSS class for an anniversary's kind: birthdays one colour, other labels one each. */
-export function kindClass(label: string): string {
-	return label === BIRTHDAY
-		? "kit-kind-birthday"
-		: `kit-kind-${colourIndex(label, KIND_TONES)}`;
-}
 
 /**
  * Draws the dashboard into `root` and redraws it when a contact or interaction
@@ -352,7 +345,7 @@ export class Dashboard {
 			});
 			return;
 		}
-		const list = card.createDiv({ cls: "kit-bars" });
+		const list = card.createDiv({ cls: "kit-bars", attr: { role: "list" } });
 		for (const item of items) {
 			if (item.kind === "occasion") this.occasionBar(list, item.occasion);
 			else this.contactBar(list, item.contact, item.due, today);
@@ -360,7 +353,7 @@ export class Dashboard {
 	}
 
 	private occasionBar(list: HTMLElement, o: Occasion): void {
-		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-occasion", kindClass(o.label)] });
+		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-occasion", kindClass(o.label)], attr: { role: "listitem" } });
 		const face = this.face(bar, o.contact, "m");
 		face.addClass("kit-face-kind", kindClass(o.label));
 		const main = bar.createDiv({ cls: "kit-bar-main" });
@@ -380,14 +373,15 @@ export class Dashboard {
 	}
 
 	private contactBar(list: HTMLElement, contact: Contact, due: Due, today: string): void {
-		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-contact"] });
+		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-contact"], attr: { role: "listitem" } });
 		this.face(bar, contact, "m");
 		const main = bar.createDiv({ cls: "kit-bar-main" });
 		const title = main.createDiv({ cls: "kit-bar-title" });
 		this.nameLink(title, contact);
 		title.createSpan({ cls: ["kit-pill", `kit-pill-${due.state}`], text: dueText(due) });
 		const last = this.lastContactText(contact, today);
-		main.createDiv({ cls: "kit-bar-meta", text: due.date ? `Due since ${longDate(due.date)} · ${last}` : last });
+		const meta = due.date ? `Due since ${longDate(due.date)} · ${last}` : last;
+		main.createDiv({ cls: "kit-bar-meta", text: meta, attr: { title: meta } });
 		const actions = bar.createDiv({ cls: "kit-bar-actions" });
 		this.contactButtons(actions, contact);
 	}

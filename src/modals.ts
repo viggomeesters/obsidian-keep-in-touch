@@ -15,7 +15,7 @@ import {
 	isDateKey,
 	parseFrequency,
 	BIRTHDAY,
-	colourIndex,
+	kindClass,
 	describeYears,
 	type Occasion,
 	type Channel,
@@ -249,7 +249,7 @@ export class AnniversaryModal extends Modal {
 		this.setTitle(count === 1 ? "An anniversary today" : `${count} anniversaries today`);
 		const list = this.contentEl.createDiv({ cls: "kit-reminder-list" });
 		for (const o of this.occasions) {
-			const row = list.createDiv({ cls: ["kit-reminder-row", o.label === BIRTHDAY ? "kit-kind-birthday" : `kit-kind-${colourIndex(o.label, 5)}`] });
+			const row = list.createDiv({ cls: ["kit-reminder-row", kindClass(o.label)] });
 			setIcon(row.createSpan({ cls: "kit-reminder-icon", attr: { "aria-hidden": "true" } }), o.label === BIRTHDAY ? "cake" : "party-popper");
 			const text = row.createDiv({ cls: "kit-reminder-text" });
 			text.createDiv({ cls: "kit-reminder-name", text: o.contact.name });

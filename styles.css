@@ -391,7 +391,6 @@
 .kit-health-ok { --kit-health: var(--color-green-rgb, 8, 185, 78); }
 .kit-health-soon { --kit-health: var(--color-orange-rgb, 236, 117, 0); }
 .kit-health-neglected { --kit-health: var(--color-red-rgb, 233, 49, 71); }
-.kit-health-snoozed { --kit-health: var(--text-faint-rgb, 140, 140, 140); }
 
 .kit-legend-dot.kit-health-ok,
 .kit-legend-dot.kit-health-soon,
@@ -424,6 +423,10 @@
 
 .kit-ring-snoozed {
 	--kit-ring: 140, 140, 140;
+}
+
+.kit-pill-snoozed {
+	--kit-pill: 140, 140, 140;
 }
 
 /* Action bars: what needs doing now. */
