@@ -624,3 +624,16 @@ test("only the plugin's own property lines change", () => {
 	recordContact(same, "2026-01-01", S);
 	assert.deepEqual(ownChanges(before, same, S), { contact_snooze_until: null }, "an earlier day keeps the last contact");
 });
+
+test("own property lines: edge cases", () => {
+	assert.equal(setProperties("---\nlast_contact: 2026-01-01\n--- \nbody", { last_contact: "2026-02-02" }), "---\nlast_contact: 2026-02-02\n--- \nbody");
+	assert.equal(setProperties("\uFEFF---\nlast_contact: 2026-01-01\n---\nbody", { last_contact: "2026-02-02" }), "\uFEFF---\nlast_contact: 2026-02-02\n---\nbody");
+	assert.equal(setProperties('---\n"last_contact": 2026-01-01\n---\n', { last_contact: "2026-02-02" }), '---\n"last_contact": 2026-02-02\n---\n');
+	assert.equal(setProperties("---\nlast_contact : 2026-01-01\n---\n", { last_contact: "2026-02-02" }), "---\nlast_contact : 2026-02-02\n---\n");
+	assert.equal(setProperties("---\na: 1\nlast_contact: x\n\n# people\ntags: [a]\n---\n", { last_contact: null }), "---\na: 1\n\n# people\ntags: [a]\n---\n");
+	assert.equal(setProperties("---\nlast_contact: x\n\n\ny: 1\n---\n", { last_contact: "2026-02-02" }), "---\nlast_contact: 2026-02-02\n\n\ny: 1\n---\n");
+	assert.equal(setProperties("---\nlast_contact:\n  - a\n\n  - b\ny: 1\n---\n", { last_contact: null }), "---\ny: 1\n---\n");
+	assert.equal(setProperties("---\nlast_contact: 2026-01-01 # met Jan\n---\n", { last_contact: "2026-02-02" }), "---\nlast_contact: 2026-02-02 # met Jan\n---\n");
+	assert.equal(setProperties("---\n---\n", { note: "123" }), '---\nnote: "123"\n---\n');
+	assert.equal(setProperties("---\n---\n", { note: ".nan" }), '---\nnote: ".nan"\n---\n');
+});
