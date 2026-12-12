@@ -913,3 +913,59 @@ export function fileUrl(base: string, folder: string): string {
 	const joined = parts.join("/");
 	return `file://${joined.startsWith("/") ? "" : "/"}${joined}`;
 }
+
+// ---- Minimal frontmatter edits ------------------------------------------------
+
+/** A property value as one YAML scalar, in the quote style of the value it replaces. */
+function scalar(value: string | number, previous: string | null): string {
+	if (typeof value === "number") return String(value);
+	const quote = previous?.trim()[0];
+	if (quote === "'") return `'${value.replace(/'/g, "''")}'`;
+	if (quote === '"') return JSON.stringify(value);
+	return /^[\w./-]+$/.test(value) && !/^(true|false|null|yes|no|on|off|~)$/i.test(value) ? value : JSON.stringify(value);
+}
+
+/**
+ * The note with only the named top-level properties changed: a value replaces
+ * that property's line (and any indented lines under it), null removes it, a
+ * missing property is added before the closing ---. Every other byte stays.
+ */
+export function setProperties(content: string, changes: Record<string, string | number | null>): string {
+	const eol = content.includes("\r\n") ? "\r\n" : "\n";
+	const lines = content.split(eol);
+	let end = -1;
+	if (lines[0] === "---") end = lines.findIndex((l, i) => i > 0 && (l === "---" || l === "..."));
+	if (end === -1) {
+		const added = Object.entries(changes).filter((e): e is [string, string | number] => e[1] !== null);
+		if (!added.length) return content;
+		return ["---", ...added.map(([k, v]) => `${k}: ${scalar(v, null)}`), "---", ""].join(eol) + content;
+	}
+	const head = lines.slice(1, end);
+	for (const [key, value] of Object.entries(changes)) {
+		const at = head.findIndex((l) => l.startsWith(`${key}:`));
+		if (at === -1) {
+			if (value !== null) head.push(`${key}: ${scalar(value, null)}`);
+			continue;
+		}
+		// The property's own block: its line and the indented or list lines under it.
+		let stop = at + 1;
+		while (stop < head.length && (/^[ \t]/.test(head[stop]) || head[stop].startsWith("- ") || head[stop] === "")) stop++;
+		const previous = head[at].slice(key.length + 1);
+		if (value === null) head.splice(at, stop - at);
+		else head.splice(at, stop - at, `${key}: ${scalar(value, previous)}`);
+	}
+	return [lines[0], ...head, ...lines.slice(end)].join(eol);
+}
+
+/** The plugin's own properties whose value differs between two readings of a note's properties. */
+export function ownChanges(before: Frontmatter, after: Frontmatter, settings: Settings): Record<string, string | number | null> {
+	const p = settings.properties;
+	const out: Record<string, string | number | null> = {};
+	for (const key of [p.lastContact, p.frequency, p.snooze]) {
+		const a = before[key];
+		const b = after[key];
+		if (JSON.stringify(a) === JSON.stringify(b)) continue;
+		out[key] = b === undefined || b === null ? null : typeof b === "number" || typeof b === "string" ? b : JSON.stringify(b);
+	}
+	return out;
+}

@@ -21,6 +21,8 @@ import {
 	parseProperties,
 	parseUri,
 	fillTemplate,
+	ownChanges,
+	setProperties,
 	fileUrl,
 	completeInteraction,
 	clockTime,
@@ -601,4 +603,24 @@ test("templates keep valid YAML", () => {
 
 	assert.equal(fileUrl("/Users/me/My vault", "People/a#b"), "file:///Users/me/My%20vault/People/a%23b");
 	assert.equal(fileUrl("C:\\Users\\me\\vault", "People"), "file:///C:/Users/me/vault/People");
+});
+
+test("only the plugin's own property lines change", () => {
+	const note = "---\ncontact_kind: person\nlast_contact: '2026-11-11'\nmigration:\n  materialized_on: '2026-09-21'\nsnooze_like: x\ncontact_snooze_until: 2026-03-20\ntags:\n- a\n- b\n---\n\n# Ann\n";
+	assert.equal(
+		setProperties(note, { last_contact: "2026-12-12", contact_frequency: 14, contact_snooze_until: null }),
+		"---\ncontact_kind: person\nlast_contact: '2026-12-12'\nmigration:\n  materialized_on: '2026-09-21'\nsnooze_like: x\ntags:\n- a\n- b\ncontact_frequency: 14\n---\n\n# Ann\n",
+	);
+	assert.equal(setProperties("# Bare\n", { last_contact: "2026-12-12" }), "---\nlast_contact: 2026-12-12\n---\n# Bare\n");
+	assert.equal(setProperties("# Bare\n", { last_contact: null }), "# Bare\n");
+	assert.equal(setProperties('---\r\nlast_contact: "2026-01-01"\r\n---\r\nx', { last_contact: "2026-02-02" }), '---\r\nlast_contact: "2026-02-02"\r\n---\r\nx');
+	assert.equal(setProperties("---\nlast_contactx: 1\n---\n", { last_contact: "2026-02-02" }), "---\nlast_contactx: 1\nlast_contact: 2026-02-02\n---\n");
+
+	const before: Frontmatter = { last_contact: "2026-11-11", contact_snooze_until: "2026-12-20", other: 1 };
+	const after: Frontmatter = { ...before };
+	recordContact(after, "2026-12-12", S);
+	assert.deepEqual(ownChanges(before, after, S), { last_contact: "2026-12-12", contact_snooze_until: null });
+	const same: Frontmatter = { ...before };
+	recordContact(same, "2026-01-01", S);
+	assert.deepEqual(ownChanges(before, same, S), { contact_snooze_until: null }, "an earlier day keeps the last contact");
 });
