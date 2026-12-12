@@ -35,6 +35,8 @@ import { PartialSave, saveFailure } from "./errors.ts";
 
 export const URI_ACTION = "keep-in-touch";
 
+const IMAGE = /^(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+
 
 
 /** Everything the dashboard needs, read once from the metadata cache. */
@@ -193,6 +195,16 @@ export default class KeepInTouch extends Plugin {
 			(a, b) => b.date.localeCompare(a.date) || b.path.localeCompare(a.path),
 		);
 		return { contacts, interactions };
+	}
+
+	/** A browser URL for the contact's photo, when it points to an image in the vault. */
+	photoUrl(contact: Contact): string | null {
+		if (!contact.photo) return null;
+		const file =
+			this.app.metadataCache.getFirstLinkpathDest(contact.photo, contact.path) ??
+			this.app.vault.getAbstractFileByPath(normalizePath(contact.photo));
+		if (!(file instanceof TFile) || !IMAGE.test(file.extension)) return null;
+		return this.app.vault.getResourcePath(file);
 	}
 
 	contactFile(path: string): TFile | null {
@@ -428,9 +440,11 @@ export default class KeepInTouch extends Plugin {
 	}
 
 	private watch(): void {
+		// Notes in the contacts folder, and pictures anywhere (a photo may live elsewhere).
 		const check = (path: string) => {
-			if (this.inFolder(path)) this.notify();
+			if (this.inFolder(path) || IMAGE.test(path.split(".").pop() ?? "")) this.notify();
 		};
+		this.registerEvent(this.app.vault.on("create", (file) => check(file.path)));
 		this.registerEvent(
 			this.app.metadataCache.on("changed", (file) => check(file.path)),
 		);

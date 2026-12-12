@@ -302,3 +302,351 @@
 	justify-content: flex-end;
 	margin-top: var(--size-4-3);
 }
+
+/* Faces: a photo or initials, in one of the theme's colours per name. */
+
+.kit-face {
+	--kit-face: var(--color-blue-rgb, 8, 109, 221);
+	position: relative;
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	overflow: hidden;
+	background-color: rgba(var(--kit-face), 0.22);
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+	line-height: 1;
+}
+
+.kit-face img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.kit-face-s {
+	width: 18px;
+	height: 18px;
+	font-size: 8px;
+}
+
+.kit-face-m {
+	width: 32px;
+	height: 32px;
+	font-size: var(--font-ui-smaller);
+}
+
+.kit-face-l {
+	width: 52px;
+	height: 52px;
+	font-size: var(--font-ui-medium);
+}
+
+.kit-face-tone-0 { --kit-face: var(--color-red-rgb, 233, 49, 71); }
+.kit-face-tone-1 { --kit-face: var(--color-orange-rgb, 236, 117, 0); }
+.kit-face-tone-2 { --kit-face: var(--color-yellow-rgb, 224, 172, 0); }
+.kit-face-tone-3 { --kit-face: var(--color-green-rgb, 8, 185, 78); }
+.kit-face-tone-4 { --kit-face: var(--color-cyan-rgb, 0, 191, 188); }
+.kit-face-tone-5 { --kit-face: var(--color-blue-rgb, 8, 109, 221); }
+.kit-face-tone-6 { --kit-face: var(--color-purple-rgb, 120, 82, 238); }
+.kit-face-tone-7 { --kit-face: var(--color-pink-rgb, 213, 57, 132); }
+
+/* Kinds of anniversary: birthdays purple, other labels one colour each. */
+
+.kit-kind-birthday { --kit-kind: var(--color-purple-rgb, 120, 82, 238); }
+.kit-kind-0 { --kit-kind: var(--color-blue-rgb, 8, 109, 221); }
+.kit-kind-1 { --kit-kind: var(--color-green-rgb, 8, 185, 78); }
+.kit-kind-2 { --kit-kind: var(--color-orange-rgb, 236, 117, 0); }
+.kit-kind-3 { --kit-kind: var(--color-pink-rgb, 213, 57, 132); }
+.kit-kind-4 { --kit-kind: var(--color-cyan-rgb, 0, 191, 188); }
+
+.kit-face.kit-face-kind {
+	box-shadow: 0 0 0 2px rgb(var(--kit-kind));
+}
+
+/* People who need contact: cards with a ring that fills towards the next contact. */
+
+.kit-people {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+	gap: var(--size-4-3);
+}
+
+.kit-person {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-4) var(--size-4-3) var(--size-4-3);
+	border-radius: var(--radius-l);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	text-align: center;
+}
+
+.kit-person-overdue,
+.kit-person-due {
+	border-color: rgba(var(--color-red-rgb, 233, 49, 71), 0.45);
+}
+
+.kit-person-body {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-4-1);
+	min-width: 0;
+	width: 100%;
+}
+
+.kit-person-meta {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.kit-person-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	margin-top: auto;
+}
+
+.kit-ring {
+	--kit-ring: var(--color-green-rgb, 8, 185, 78);
+	position: relative;
+	width: 68px;
+	height: 68px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.kit-ring-upcoming {
+	--kit-ring: var(--color-orange-rgb, 236, 117, 0);
+}
+
+.kit-ring-overdue,
+.kit-ring-due {
+	--kit-ring: var(--color-red-rgb, 233, 49, 71);
+}
+
+.kit-ring svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.kit-ring-track,
+.kit-ring-fill {
+	fill: none;
+	stroke-width: 4;
+}
+
+.kit-ring-track {
+	stroke: var(--background-modifier-border);
+}
+
+.kit-ring-fill {
+	stroke: rgb(var(--kit-ring));
+	stroke-linecap: round;
+}
+
+.kit-ring.is-unknown .kit-ring-track {
+	stroke: rgb(var(--kit-ring));
+	stroke-dasharray: 4 5;
+}
+
+/* Anniversary calendar */
+
+.kit-cal-nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: var(--size-4-2);
+}
+
+.kit-cal-month {
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.kit-cal-buttons {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.kit-dashboard button.kit-text-button {
+	font-size: var(--font-ui-small);
+}
+
+.kit-cal-grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: var(--size-4-1);
+}
+
+.kit-cal-weekday {
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+	text-align: center;
+	padding-bottom: var(--size-4-1);
+}
+
+.kit-dashboard button.kit-cal-day {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	gap: var(--size-4-1);
+	height: auto;
+	min-height: 64px;
+	padding: var(--size-4-1);
+	border-radius: var(--radius-m);
+	background-color: var(--background-primary);
+	box-shadow: none;
+	border: 1px solid transparent;
+}
+
+.kit-dashboard button.kit-cal-day:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.kit-dashboard button.kit-cal-day.has-items {
+	background-color: rgba(var(--color-purple-rgb, 120, 82, 238), 0.08);
+}
+
+.kit-dashboard button.kit-cal-day.is-today .kit-cal-number {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.kit-dashboard button.kit-cal-day.is-selected {
+	border-color: var(--interactive-accent);
+}
+
+.kit-cal-number {
+	align-self: flex-start;
+	min-width: 20px;
+	padding: 1px 4px;
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-smaller);
+	text-align: center;
+}
+
+.kit-cal-chips {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.kit-cal-chip {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	padding: 1px 4px 1px 1px;
+	border-radius: var(--radius-l);
+	background-color: rgba(var(--kit-kind), 0.18);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.2;
+	text-align: left;
+}
+
+.kit-cal-chip .kit-face-s {
+	width: 18px;
+	height: 18px;
+}
+
+.kit-cal-chip-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.kit-cal-more {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.kit-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-3);
+	margin-top: var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.kit-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.kit-legend-dot {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background-color: rgb(var(--kit-kind));
+}
+
+.kit-cal-note {
+	margin-top: var(--size-4-2);
+}
+
+.kit-day {
+	margin-top: var(--size-4-3);
+	padding-top: var(--size-4-2);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.kit-day-title {
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+/* Recent contacts: a face with the channel as a small badge. */
+
+.kit-row-face {
+	position: relative;
+	flex: 0 0 auto;
+}
+
+.kit-channel {
+	position: absolute;
+	right: -4px;
+	bottom: -4px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+}
+
+.kit-channel svg {
+	width: 11px;
+	height: 11px;
+}
+
+@container (max-width: 520px) {
+	.kit-dashboard button.kit-cal-day {
+		min-height: 44px;
+	}
+
+	.kit-cal-chip-name {
+		display: none;
+	}
+
+	.kit-cal-chip {
+		padding: 1px;
+		align-self: flex-start;
+	}
+}

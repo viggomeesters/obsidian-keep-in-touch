@@ -13,3 +13,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - `keep-in-touch` code block with a `show:` line to pick sections (#1).
 - `obsidian://keep-in-touch` links to open the dashboard, open the log window or log a contact at once (#1).
 - Settings for the folder, frequencies, property names and extra properties for contact notes (#1).
+- Anniversary calendar: a month view of birthdays and other yearly dates from an `anniversaries` list, one colour per kind, with a day panel (#3).
+- *Contact needed* as cards with an avatar (photo from the vault, or initials) in a ring that fills towards the next contact (#3).
+- *Coming up* and the tile include all anniversaries; recent contacts show faces with a channel badge (#3).

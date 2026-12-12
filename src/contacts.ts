@@ -21,6 +21,10 @@ export interface PropertyNames {
 	snooze: string;
 	/** The date of an interaction note. */
 	interactionDate: string;
+	/** Other yearly dates: a list of "YYYY-MM-DD Label" or "MM-DD Label". */
+	anniversaries: string;
+	/** A picture in the vault: a link or a path. */
+	photo: string;
 }
 
 export interface Settings {
@@ -47,6 +51,8 @@ export const DEFAULT_SETTINGS: Settings = {
 		birthday: "birthday",
 		snooze: "contact_snooze_until",
 		interactionDate: "date",
+		anniversaries: "anniversaries",
+		photo: "photo",
 	},
 	extraProperties: {},
 };
@@ -311,6 +317,10 @@ export interface Contact {
 	ownFrequency: boolean;
 	birthday: Birthday | null;
 	snoozedUntil: string | null;
+	/** The birthday first, then other yearly dates. */
+	anniversaries: Anniversary[];
+	/** The photo property as written: a link or path, resolved by the plugin. */
+	photo: string | null;
 }
 
 function text(value: unknown): string | null {
@@ -336,6 +346,8 @@ export function toContact(
 	const p = settings.properties;
 	const slug = (path.split("/").pop() ?? path).replace(/\.md$/, "");
 	const own = parseFrequency(fm[p.frequency]);
+	const parsedBirthday = parseBirthday(fm[p.birthday]);
+	const birthday = parsedBirthday ? withoutPlaceholderYear(parsedBirthday) : null;
 	const property = readDate(fm[p.lastContact]);
 	const last =
 		[property, latestInteraction]
@@ -350,8 +362,13 @@ export function toContact(
 		lastContact: last,
 		frequency: own ?? (settings.defaultFrequency || null),
 		ownFrequency: own !== null,
-		birthday: parseBirthday(fm[p.birthday]),
+		birthday,
 		snoozedUntil: readDate(fm[p.snooze]),
+		anniversaries: [
+			...(birthday ? [{ ...birthday, label: BIRTHDAY }] : []),
+			...parseAnniversaries(fm[p.anniversaries]).filter((a) => !(birthday && a.label === BIRTHDAY)),
+		],
+		photo: photoOf(fm[p.photo]),
 	};
 }
 
@@ -467,7 +484,7 @@ export function summarize(
 		overdue: dues.filter((d) => d.state === "overdue" || d.state === "due")
 			.length,
 		thisWeek: dues.filter((d) => d.state === "upcoming").length,
-		birthdays: upcomingBirthdays(contacts, today, birthdayDays).length,
+		birthdays: upcomingOccasions(contacts, today, birthdayDays).length,
 		followed: contacts.filter((c) => c.frequency !== null).length,
 	};
 }
@@ -672,4 +689,158 @@ export function parseUri(
 	if (date > today)
 		return { kind: "error", message: "the date is in the future." };
 	return { kind: "log", contact, channel, date, note: params.note ?? "" };
+}
+
+// ---- Anniversaries --------------------------------------------------------
+
+export const BIRTHDAY = "Birthday";
+
+/** A yearly date: a birthday or another day such as a wedding. */
+export interface Anniversary extends Birthday {
+	label: string;
+}
+
+/** Year placeholders some address books write for "year unknown". */
+const NO_YEAR = new Set([1604, 1900]);
+
+/** A known label in its usual spelling, so "birthday" and "Birthday" are one kind. */
+function cleanLabel(label: string | null): string {
+	const l = (label ?? "").trim();
+	if (!l) return "Anniversary";
+	return l.toLowerCase() === BIRTHDAY.toLowerCase() ? BIRTHDAY : l;
+}
+
+function withoutPlaceholderYear<T extends Birthday>(b: T): T {
+	return b.year !== null && NO_YEAR.has(b.year) ? { ...b, year: null } : b;
+}
+
+function oneAnniversary(value: unknown): Anniversary | null {
+	if (value instanceof Date) {
+		const date = parseBirthday(value);
+		return date ? withoutPlaceholderYear({ ...date, label: "Anniversary" }) : null;
+	}
+	if (value && typeof value === "object" && !Array.isArray(value)) {
+		const o = value as Record<string, unknown>;
+		const date = parseBirthday(o.date);
+		return date ? withoutPlaceholderYear({ ...date, label: cleanLabel(text(o.label) ?? text(o.name) ?? text(o.title)) }) : null;
+	}
+	if (typeof value !== "string") return null;
+	// A date, an optional time, then the label after a space or separator.
+	const m = /^\s*(\d{4}-\d{2}-\d{2}|\d{2}-\d{2}|--\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?(?:\s*[:—–]\s*|\s+-\s+|\s+|$)(.*)$/.exec(value);
+	if (!m) return null;
+	const date = parseBirthday(m[1]);
+	return date ? withoutPlaceholderYear({ ...date, label: cleanLabel(m[2]) }) : null;
+}
+
+/** "2015-06-20 Wedding", "06-20 Wedding", or {date, label}; one or a list. Unreadable entries are skipped. */
+export function parseAnniversaries(value: unknown): Anniversary[] {
+	const items = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+	return items.map(oneAnniversary).filter((a): a is Anniversary => a !== null);
+}
+
+/** A photo property as a link target or path: [[a.jpg]], ![[a.jpg|80]] or a.jpg. Web addresses are ignored: no network. */
+export function photoOf(value: unknown): string | null {
+	const raw: unknown = Array.isArray(value) ? (value as unknown[])[0] : value;
+	if (typeof raw !== "string") return null;
+	const t = raw.trim();
+	const link = /^!?\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]$/.exec(t);
+	const target = (link ? link[1] : t).trim();
+	if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
+	return target;
+}
+
+export interface Occasion {
+	contact: Contact;
+	label: string;
+	/** The day it falls on, YYYY-MM-DD. */
+	date: string;
+	/** Age or number of years, when the first year is known. */
+	years: number | null;
+}
+
+/** Every anniversary in a month (YYYY-MM), by day, in name order per day. */
+export function occasionsInMonth(contacts: Contact[], month: string): Map<string, Occasion[]> {
+	const year = Number(month.slice(0, 4));
+	const m = Number(month.slice(5, 7));
+	const out = new Map<string, Occasion[]>();
+	for (const contact of contacts) {
+		for (const a of contact.anniversaries) {
+			if (a.year !== null && year < a.year) continue;
+			const date = inYear(a, year);
+			if (Number(date.slice(5, 7)) !== m) continue;
+			const years = a.year === null || a.year > year ? null : year - a.year;
+			const list = out.get(date) ?? [];
+			list.push({ contact, label: a.label, date, years });
+			out.set(date, list);
+		}
+	}
+	for (const list of out.values()) list.sort((x, y) => x.contact.name.localeCompare(y.contact.name) || x.label.localeCompare(y.label));
+	return out;
+}
+
+/** Anniversaries from today up to `days` ahead, soonest first. */
+export function upcomingOccasions(contacts: Contact[], today: string, days: number): (Occasion & { inDays: number })[] {
+	const out: (Occasion & { inDays: number })[] = [];
+	for (const contact of contacts) {
+		for (const a of contact.anniversaries) {
+			const next = nextBirthday(a, today);
+			if (a.year !== null && Number(next.date.slice(0, 4)) < a.year) continue;
+			if (next.inDays <= days) out.push({ contact, label: a.label, date: next.date, years: next.age, inDays: next.inDays });
+		}
+	}
+	return out.sort((a, b) => a.inDays - b.inDays || a.contact.name.localeCompare(b.contact.name));
+}
+
+/** "Turns 36", "10 years", or "" when the first year is unknown. */
+export function describeYears(o: { label: string; years: number | null }): string {
+	if (o.years === null || o.years < 1) return "";
+	return o.label === BIRTHDAY ? `turns ${o.years}` : `${o.years} ${o.years === 1 ? "year" : "years"}`;
+}
+
+/** Days in a month, YYYY-MM-DD. */
+export function monthDays(month: string): string[] {
+	const days: string[] = [];
+	for (let d = `${month}-01`; d.startsWith(month); d = addDays(d, 1)) days.push(d);
+	return days;
+}
+
+/** The month before or after: shiftMonth("2026-12", 1) is "2027-01". */
+export function shiftMonth(month: string, by: number): string {
+	const index = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + by;
+	return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((((index % 12) + 12) % 12) + 1).padStart(2, "0")}`;
+}
+
+/** 0 for Monday … 6 for Sunday. */
+export function weekdayOf(key: string): number {
+	return (new Date(utc(key)).getUTCDay() + 6) % 7;
+}
+
+// ---- Faces ------------------------------------------------------------------
+
+/** One or two letters for an avatar: "Ann de Vries" → "AV". */
+export function initials(name: string): string {
+	const words = name.trim().split(/\s+/).filter((w) => /\p{L}|\d/u.test(w));
+	if (!words.length) return "?";
+	const first = [...words[0]][0] ?? "?";
+	const lastWord = words.length > 1 ? words[words.length - 1] : "";
+	const last = lastWord ? ([...lastWord][0] ?? "") : "";
+	return (first + last).toUpperCase();
+}
+
+/** A stable colour index for a name or label, 0 … size-1. */
+export function colourIndex(value: string, size: number): number {
+	let h = 0;
+	for (const ch of value.toLowerCase()) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+	return h % size;
+}
+
+/**
+ * How far along the way to the next contact someone is: 0 just after a
+ * contact, 1 on the due day; above 1 when overdue. Null when not followed;
+ * Infinity without a known last contact.
+ */
+export function progressOf(contact: Contact, today: string): number | null {
+	if (contact.frequency === null) return null;
+	if (!contact.lastContact) return Infinity;
+	return Math.max(0, daysBetween(contact.lastContact, today)) / contact.frequency;
 }
