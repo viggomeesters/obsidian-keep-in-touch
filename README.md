@@ -69,6 +69,21 @@ Talked about the move.
 
 The last contact on the dashboard is the latest of the person's `last_contact` and these notes, so a contact note you add by hand counts too. A second contact on the same day gets `-2`, `-3`, and so on. Under *Settings → Contact notes* you can add fixed properties to every contact note, for example `type: event`.
 
+### Your own template
+
+To match your vault's conventions, point *Settings → Contact notes → Template* at a note. **Contact had** then fills that note instead of the built-in one:
+
+| Placeholder | Becomes |
+|---|---|
+| `{{date}}`, `{{time}}` | the day of the contact, and the time you saved it |
+| `{{title}}` | "Call with Ann de Vries" |
+| `{{name}}`, `{{contact}}`, `{{contactPath}}` | the person's name, a wikilink to their note, and its path |
+| `{{channel}}`, `{{channelLabel}}` | `call`, and "Call" |
+| `{{note}}` | what you typed |
+| `{{folder}}`, `{{folderUrl}}` | the new note's folder, and its `file://` address on desktop |
+
+Whatever the template holds, the plugin makes sure the date, `contact` and `channel` properties are set, so the contact counts on the dashboard.
+
 ![The log window: Chat, Call, In person or Other, the day and a note](docs/images/log-contact.png)
 
 ## Anniversary calendar

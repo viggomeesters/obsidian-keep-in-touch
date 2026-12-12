@@ -38,6 +38,8 @@ export interface Settings {
 	properties: PropertyNames;
 	/** Added to every interaction note the plugin writes. */
 	extraProperties: Record<string, string>;
+	/** Path of a note to fill for each contact note instead of the built-in one; empty for the built-in. */
+	template: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
 		photo: "photo",
 	},
 	extraProperties: {},
+	template: "",
 };
 
 const KEY = /^[A-Za-z0-9_-]+$/;
@@ -134,6 +137,7 @@ export function normalizeSettings(data: unknown): Settings {
 			DEFAULT_SETTINGS.birthdayDays,
 		properties,
 		extraProperties: extra,
+		template: typeof raw.template === "string" ? cleanFolder(raw.template) : "",
 	};
 }
 
@@ -843,4 +847,34 @@ export function progressOf(contact: Contact, today: string): number | null {
 	if (contact.frequency === null) return null;
 	if (!contact.lastContact) return Infinity;
 	return Math.max(0, daysBetween(contact.lastContact, today)) / contact.frequency;
+}
+
+// ---- Templates ----------------------------------------------------------------
+
+export const TEMPLATE_KEYS = ["date", "time", "title", "name", "contact", "contactPath", "channel", "channelLabel", "note", "folder", "folderUrl"] as const;
+export type TemplateValues = Record<(typeof TEMPLATE_KEYS)[number], string>;
+
+/** The text with every {{key}} replaced; unknown keys stay as they are. */
+export function fillTemplate(template: string, values: TemplateValues): string {
+	return template.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (match, key: string) =>
+		(TEMPLATE_KEYS as readonly string[]).includes(key) ? values[key as keyof TemplateValues] : match,
+	);
+}
+
+/**
+ * Fills in what the dashboard needs on a contact note made from a template:
+ * the date, the contact link and the channel, each only when missing, and the
+ * extra properties from the settings.
+ */
+export function completeInteraction(fm: Frontmatter, input: { date: string; link: string; channel: Channel; settings: Settings }): void {
+	const { settings } = input;
+	for (const [key, value] of Object.entries(settings.extraProperties)) if (!(key in fm)) fm[key] = value;
+	if (!readDate(fm[settings.properties.interactionDate])) fm[settings.properties.interactionDate] = input.date;
+	if (!fm.contact) fm.contact = input.link;
+	if (!readChannel(fm.channel)) fm.channel = input.channel;
+}
+
+/** HH:MM of a local time. */
+export function clockTime(now: Date): string {
+	return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }

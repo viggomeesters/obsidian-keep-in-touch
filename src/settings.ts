@@ -23,6 +23,9 @@ const BIRTHDAY_DESC = "How many days ahead the birthdays section looks.";
 const EXTRA_DESC =
 	"One key: value per line, added to every contact note the plugin writes (the notes Contact had creates, not the person's own note). For vault rules, for example type: event. Leave empty if you do not need it.";
 
+const TEMPLATE_DESC =
+	"Path of a note to use for each contact note instead of the built-in one. Placeholders: {{date}}, {{time}}, {{title}}, {{name}}, {{contact}}, {{contactPath}}, {{channel}}, {{channelLabel}}, {{note}}, {{folder}}, {{folderUrl}}. Leave empty for the built-in note.";
+
 const PROPERTY_ROWS: {
 	key: keyof PropertyNames;
 	name: string;
@@ -118,6 +121,11 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 						desc: EXTRA_DESC,
 						render: (s) => this.extraRow(s),
 					},
+					{
+						name: "Template",
+						desc: TEMPLATE_DESC,
+						render: (s) => this.templateRow(s),
+					},
 				],
 			},
 		];
@@ -150,6 +158,20 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 		new Setting(el).setName("Contact notes").setHeading();
 		this.extraRow(
 			new Setting(el).setName("Extra properties").setDesc(EXTRA_DESC),
+		);
+		this.templateRow(new Setting(el).setName("Template").setDesc(TEMPLATE_DESC));
+	}
+
+	private templateRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addText((text) =>
+			text
+				.setPlaceholder("Templates/Contact.md")
+				.setValue(settings.template)
+				.onChange(async (value) => {
+					settings.template = cleanFolder(value);
+					await this.plugin.saveSettings();
+				}),
 		);
 	}
 

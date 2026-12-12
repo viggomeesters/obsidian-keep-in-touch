@@ -1,4 +1,5 @@
 import {
+	FileSystemAdapter,
 	Notice,
 	normalizePath,
 	Plugin,
@@ -22,6 +23,9 @@ import {
 	snooze,
 	toContact,
 	CHANNEL_INFO,
+	clockTime,
+	completeInteraction,
+	fillTemplate,
 	type Channel,
 	type Contact,
 	type Frontmatter,
@@ -297,17 +301,31 @@ export default class KeepInTouch extends Plugin {
 			await this.ensureFolder(folder);
 			// Always a wikilink: Obsidian indexes links in properties only in that form.
 			const link = `[[${this.app.metadataCache.fileToLinktext(file, path, true)}]]`;
-			await this.app.vault.create(
+			const template = await this.readTemplate();
+			const created = await this.app.vault.create(
 				path,
-				interactionNote({
-					date,
-					channel,
-					link,
-					name: contact.name,
-					note,
-					settings: this.settings,
-				}),
+				template === null
+					? interactionNote({ date, channel, link, name: contact.name, note, settings: this.settings })
+					: fillTemplate(template, {
+							date,
+							time: clockTime(new Date()),
+							title: `${CHANNEL_INFO[channel].label} with ${contact.name}`,
+							name: contact.name,
+							contact: link,
+							contactPath: contact.path.replace(/\.md$/, ""),
+							channel,
+							channelLabel: CHANNEL_INFO[channel].label,
+							note: note.trim(),
+							folder,
+							folderUrl: this.folderUrl(folder),
+						}),
 			);
+			if (template !== null) {
+				// The dashboard needs these, whatever the template holds.
+				await this.app.fileManager.processFrontMatter(created, (fm: Frontmatter) =>
+					completeInteraction(fm, { date, link, channel, settings: this.settings }),
+				);
+			}
 			try {
 				await this.changeContact(contact, (fm) => recordContact(fm, date, this.settings));
 			} catch (error) {
@@ -315,6 +333,23 @@ export default class KeepInTouch extends Plugin {
 			}
 			return path;
 		});
+	}
+
+	/** The template note's text, or null for the built-in note (also when the file is missing, with a notice). */
+	private async readTemplate(): Promise<string | null> {
+		const path = this.settings.template;
+		if (!path) return null;
+		const file = this.app.vault.getAbstractFileByPath(normalizePath(path.endsWith(".md") ? path : `${path}.md`));
+		if (file instanceof TFile) return this.app.vault.cachedRead(file);
+		new Notice(`Keep in touch: template "${path}" not found; used the built-in contact note.`);
+		return null;
+	}
+
+	/** A file:// address of a vault folder on desktop, for "open in Finder" links; empty on mobile. */
+	private folderUrl(folder: string): string {
+		const adapter = this.app.vault.adapter;
+		if (!(adapter instanceof FileSystemAdapter)) return "";
+		return `file://${encodeURI(`${adapter.getBasePath()}/${folder}`)}`;
 	}
 
 	setContactFrequency(contact: Contact, days: number | null): Promise<void> {
