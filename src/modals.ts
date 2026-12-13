@@ -110,7 +110,7 @@ export class LogModal extends Modal {
 		const note = contentEl.createEl("textarea", {
 			cls: "kit-note",
 			attr: {
-				placeholder: "What did you talk about? (optional; you can paste a screenshot)",
+				placeholder: "What did you talk about? Optional. Enter saves, Shift+Enter is a new line; you can paste a screenshot.",
 				rows: "4",
 			},
 		});
@@ -171,11 +171,13 @@ export class LogModal extends Modal {
 				this.note = note.value;
 			}));
 		});
-		note.addEventListener("keydown", (event) => {
-			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-				event.preventDefault();
-				void this.save();
-			}
+		// Enter saves from anywhere in the window; Shift+Enter is a new line.
+		this.modalEl.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing) return;
+			// A focused button (a channel, Save, close) keeps its own Enter.
+			if ((event.target as HTMLElement | null)?.tagName === "BUTTON") return;
+			event.preventDefault();
+			void this.save();
 		});
 
 		const footer = contentEl.createDiv({ cls: "kit-modal-footer" });
