@@ -604,10 +604,10 @@ export function interactionNote(input: {
 	const lines: string[] = [];
 	const own = new Set([
 		settings.properties.interactionDate,
-		"time",
 		"contact",
 		"channel",
 	]);
+	if (input.time) own.add("time");
 	for (const [key, value] of Object.entries(settings.extraProperties)) {
 		if (!own.has(key)) lines.push(`${key}: ${yamlValue(value)}`);
 	}
@@ -631,7 +631,8 @@ export function summaryOf(content: string): string {
 		for (const line of lines.slice(bubble + 1)) {
 			if (!line.startsWith(">")) break;
 			const t = line.replace(/^>\s?/, "").trim();
-			if (t && !t.startsWith("![[") && !t.startsWith("*") && !t.startsWith("%%")) return clip(t);
+			// Skip embeds, hidden lines and the footer (*09:30 · author · source*).
+			if (t && !t.startsWith("![[") && !t.startsWith("%%") && !/^\*(?:\d{1,2}:\d{2}|—)\s.*\*$/.test(t)) return clip(t);
 		}
 	}
 	for (const line of lines) {

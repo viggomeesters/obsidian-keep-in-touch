@@ -468,7 +468,8 @@ export default class KeepInTouch extends Plugin {
 	/** The filled template; throws before anything is written when its properties are not valid YAML. */
 	private fillChecked(template: string, values: TemplateValues): string {
 		const text = fillTemplate(template, values, (date, format, locale) => {
-			const day = moment(date, "YYYY-MM-DD");
+			// Day and time together, so HH:mm tokens show the chosen time.
+			const day = moment(`${date} ${values.time}`, "YYYY-MM-DD HH:mm");
 			if (locale) day.locale(locale);
 			return day.format(format);
 		});

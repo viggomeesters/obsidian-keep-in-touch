@@ -386,7 +386,9 @@ export class Dashboard {
 			}
 		}
 		if (!people.length) {
-			card.createDiv({ cls: "kit-muted", text: "Nobody followed yet: use Add person to choose who you want to keep in touch with." });
+			card.createDiv({ cls: "kit-muted", text: this.plugin.settings.defaultFrequency > 0
+				? "Nobody followed yet: add person notes to your contacts folder."
+				: "Nobody followed yet: use Add person to choose who you want to keep in touch with." });
 			return;
 		}
 		const legend = card.createDiv({ cls: "kit-legend kit-health-legend" });

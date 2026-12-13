@@ -715,5 +715,6 @@ test("bubble placeholders: quote lines, formatted dates and the time", () => {
 test("the summary of a bubble note is its first message line", () => {
 	const note = "---\na: 1\n---\n# Chat\n\n## Context\n\nChat met [[ann]] om 09:30.\n\n## Activity\n\n> [!activity-day|2026-12-12] 12 december 2026\n\n> [!activity-message|human] Viggo\n>\n> ![[shot.png]]\n> Talked about the move\n>\n> *09:30 · Viggo · Keep in touch*\n";
 	assert.equal(summaryOf(note), "Talked about the move");
+	assert.equal(summaryOf("> [!activity-message|human] V\n> **Moved** house\n>\n> *09:30 · V · K*\n"), "**Moved** house");
 	assert.equal(summaryOf("# T\n\n> [!activity-message|human] V\n> *09:30 · V · K*\n\nPlain"), "Plain");
 });
