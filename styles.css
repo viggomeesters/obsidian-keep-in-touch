@@ -926,6 +926,11 @@ a.kit-chip-link:focus-visible {
 	color: var(--text-muted);
 }
 
+.kit-act-slot {
+	width: 30px;
+	height: 30px;
+}
+
 .kit-act svg {
 	width: var(--icon-s);
 	height: var(--icon-s);
@@ -965,4 +970,10 @@ a.kit-chip-link:focus-visible {
 .kit-action-meta {
 	color: var(--text-muted);
 	margin-bottom: var(--size-4-2);
+}
+
+/* In a row with actions the day pill has one width, so the buttons form a column. */
+.kit-row .kit-acts ~ .kit-pill {
+	min-width: 8em;
+	text-align: center;
 }

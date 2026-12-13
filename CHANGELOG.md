@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- *Coming up*: the action buttons line up: each kind in its own column, also when one is turned off, whatever the day label.
+
 ### Added
 
 - Anniversary actions: gift, card and congratulate as buttons in *Coming up* and *Today*, each with a pop-up; done ones stay green. One note per anniversary holds an entry per action and the done dates; congratulating counts as contact. Per anniversary you choose which actions apply (`anniversary_skip` on the person). *Coming up* keeps anniversaries 3 days after the day. Settings for the anniversary template, day heading and entry.

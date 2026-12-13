@@ -376,7 +376,12 @@ export class Dashboard {
 		const record = snapshot.anniversaries.get(occasionKey(o.contact.path, o.label, o.date));
 		const actions = actionsFor(o.contact, o.label);
 		const box = parent.createDiv({ cls: "kit-acts" });
-		for (const action of actions) {
+		for (const action of ACTIONS) {
+			// A turned-off action keeps its place, so each kind stays in its own column.
+			if (!actions.includes(action)) {
+				box.createSpan({ cls: "kit-act-slot", attr: { "aria-hidden": "true" } });
+				continue;
+			}
 			const info = ACTION_INFO[action];
 			const doneOn = record?.done[action];
 			const done = doneOn !== undefined;
