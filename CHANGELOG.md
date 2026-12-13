@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Paste a screenshot into the note of *Log contact*: the image, or the path Clop or Finder puts on the clipboard, is saved next to the interaction note and embedded below the note.
 - Dashboard with four tiles (contact now, this week, birthdays, followed), *Contact needed* with **Contact had** and **Later**, upcoming birthdays and recent contacts (#1).
 - Contacts from a configurable folder: one note per person or a folder note per person (#1).
 - Log a contact (chat, call, in person, other; day; note) as one note per contact in its own folder, which also moves the person's last contact forward (#1).

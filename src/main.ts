@@ -4,11 +4,13 @@ import {
 	parseYaml,
 	Notice,
 	normalizePath,
+	Platform,
 	Plugin,
 	TFile,
 	TFolder,
 	type ObsidianProtocolData,
 } from "obsidian";
+import { attachmentName, imageExtension, imagePath } from "./images.ts";
 import {
 	dateKey,
 	findContact,
@@ -324,6 +326,7 @@ export default class KeepInTouch extends Plugin {
 		channel: Channel,
 		date: string,
 		note: string,
+		images: PastedImage[] = [],
 	): Promise<string> {
 		return this.queue(async () => {
 			const file = this.contactFile(contact.path);
@@ -337,6 +340,17 @@ export default class KeepInTouch extends Plugin {
 			const folder = normalizePath(`${parent}/${name}`);
 			const path = normalizePath(`${folder}/${name}.md`);
 			await this.ensureFolder(folder);
+			// Screenshots first, next to the note: when one fails, no note is written.
+			const embeds: string[] = [];
+			const at = new Date();
+			for (const image of images) {
+				const file = await this.app.vault.createBinary(
+					this.freePath(folder, attachmentName(image.name, image.ext, at)),
+					image.data,
+				);
+				embeds.push(`!${this.app.fileManager.generateMarkdownLink(file, path)}`);
+			}
+			note = [note.trim(), ...embeds].filter(Boolean).join("\n\n");
 			// Always a wikilink: Obsidian indexes links in properties only in that form.
 			const link = `[[${this.app.metadataCache.fileToLinktext(file, path, true)}]]`;
 			const template = await this.readTemplate();
@@ -372,6 +386,33 @@ export default class KeepInTouch extends Plugin {
 			}
 			return path;
 		});
+	}
+
+	/** `name` in `folder`, with -2, -3 … before the extension when taken. */
+	private freePath(folder: string, name: string): string {
+		const dot = name.lastIndexOf(".");
+		for (let n = 1; ; n++) {
+			const candidate = normalizePath(
+				`${folder}/${n === 1 ? name : `${name.slice(0, dot)}-${n}${name.slice(dot)}`}`,
+			);
+			if (!this.app.vault.getAbstractFileByPath(candidate)) return candidate;
+		}
+	}
+
+	/** The local image path when pasted text is just that (desktop only), else null. */
+	pastedImagePath(text: string): string | null {
+		const node = nodeModules();
+		return node ? imagePath(text, node.home) : null;
+	}
+
+	/** The image at a local path from pastedImagePath. */
+	async readImage(path: string): Promise<PastedImage> {
+		const node = nodeModules();
+		const ext = imageExtension(path);
+		if (!node || !ext) throw new Error(`${path} is not an image this device can read.`);
+		const bytes = await node.readFile(path);
+		const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+		return { data, name: path, ext };
 	}
 
 	/** The filled template; throws before anything is written when its properties are not valid YAML. */
@@ -552,4 +593,21 @@ export default class KeepInTouch extends Plugin {
 		// A dashboard restored at startup may draw before the vault is indexed.
 		this.app.workspace.onLayoutReady(() => this.notify());
 	}
+}
+
+/** A screenshot pasted into the log note, saved next to the interaction note. */
+export interface PastedImage {
+	data: ArrayBuffer;
+	name: string;
+	ext: string;
+}
+
+/** Node's file reading and home folder on desktop; null on mobile. */
+function nodeModules(): { readFile(path: string): Promise<Uint8Array>; home: string } | null {
+	if (!Platform.isDesktopApp) return null;
+	const load = (window as unknown as { require?: (id: string) => unknown }).require;
+	if (!load) return null;
+	const fs = load("fs") as { promises: { readFile(path: string): Promise<Uint8Array> } };
+	const os = load("os") as { homedir(): string };
+	return { readFile: (path) => fs.promises.readFile(path), home: os.homedir() };
 }

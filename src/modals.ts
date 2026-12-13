@@ -22,6 +22,8 @@ import {
 	type Contact,
 } from "./contacts.ts";
 import type KeepInTouch from "./main.ts";
+import type { PastedImage } from "./main.ts";
+import { clipboardImages } from "./images.ts";
 import { saveFailure } from "./errors.ts";
 
 /** Pick a contact by name or alias. */
@@ -53,6 +55,9 @@ export class LogModal extends Modal {
 	private channel: Channel | null = null;
 	private date = dateKey(new Date());
 	private note = "";
+	private images: (PastedImage & { url: string })[] = [];
+	/** Screenshots still being read; saving waits for them. */
+	private reads: Promise<unknown>[] = [];
 	private saving = false;
 
 	constructor(
@@ -103,9 +108,56 @@ export class LogModal extends Modal {
 		});
 		const note = contentEl.createEl("textarea", {
 			cls: "kit-note",
-			attr: { placeholder: "What did you talk about? (optional)", rows: "4" },
+			attr: {
+				placeholder: "What did you talk about? (optional; you can paste a screenshot)",
+				rows: "4",
+			},
 		});
 		note.addEventListener("input", () => (this.note = note.value));
+		const shots = contentEl.createDiv({ cls: "kit-shots" });
+		const drawShots = () => {
+			shots.empty();
+			this.images.forEach((image, i) => {
+				const shot = shots.createDiv({ cls: "kit-shot" });
+				shot.createEl("img", { attr: { src: image.url, alt: "Pasted screenshot" } });
+				const remove = shot.createEl("button", {
+					cls: "kit-shot-remove clickable-icon",
+					attr: { "aria-label": "Remove screenshot" },
+				});
+				setIcon(remove, "x");
+				remove.addEventListener("click", () => {
+					URL.revokeObjectURL(image.url);
+					this.images.splice(i, 1);
+					drawShots();
+				});
+			});
+		};
+		const add = (image: PastedImage) => {
+			const url = URL.createObjectURL(new Blob([image.data]));
+			this.images.push({ ...image, url });
+			drawShots();
+		};
+		note.addEventListener("paste", (event) => {
+			const pasted = clipboardImages(event.clipboardData);
+			if (pasted.length) {
+				event.preventDefault();
+				for (const { file, ext } of pasted) {
+					this.reads.push(file.arrayBuffer().then((data) => add({ data, name: file.name, ext })));
+				}
+				return;
+			}
+			// Clop and Finder put the screenshot's path on the clipboard as text.
+			const text = event.clipboardData?.getData("text/plain") ?? "";
+			const path = this.plugin.pastedImagePath(text);
+			if (!path) return;
+			event.preventDefault();
+			this.reads.push(this.plugin.readImage(path).then(add, (error) => {
+				console.error("Keep in touch: could not read the pasted image", error);
+				new Notice("Could not read that image; pasted its path as text.");
+				note.setRangeText(text, note.selectionStart, note.selectionEnd, "end");
+				this.note = note.value;
+			}));
+		});
 		note.addEventListener("keydown", (event) => {
 			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 				event.preventDefault();
@@ -120,6 +172,8 @@ export class LogModal extends Modal {
 	}
 
 	onClose(): void {
+		for (const image of this.images) URL.revokeObjectURL(image.url);
+		this.images = [];
 		this.contentEl.empty();
 	}
 
@@ -136,11 +190,13 @@ export class LogModal extends Modal {
 		}
 		this.saving = true;
 		try {
+			await Promise.all(this.reads);
 			await this.plugin.logContact(
 				this.contact,
 				this.channel,
 				this.date,
 				this.note,
+				this.images.map(({ data, name, ext }) => ({ data, name, ext })),
 			);
 			new Notice(`Contact saved: ${this.contact.name}`);
 			this.close();
