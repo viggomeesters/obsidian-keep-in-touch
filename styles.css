@@ -254,6 +254,11 @@
 	max-width: 480px;
 }
 
+body:not(.is-phone) .kit-modal.kit-with-shots {
+	width: min(800px, 92vw);
+	max-width: min(800px, 92vw);
+}
+
 .kit-section {
 	margin: 0 0 var(--size-4-2);
 	font-size: var(--font-ui-small);
@@ -789,7 +794,7 @@
 
 .kit-shots {
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
 	gap: var(--size-4-2);
 	margin-top: var(--size-4-2);
 }
@@ -804,15 +809,17 @@
 
 .kit-shot img {
 	display: block;
-	max-height: 96px;
-	max-width: 160px;
+	width: 100%;
+	max-height: 50vh;
+	object-fit: contain;
+	background: var(--background-secondary);
 	border-radius: var(--radius-s);
 	border: 1px solid var(--background-modifier-border);
 }
 
 .kit-shot-remove {
 	position: absolute;
-	top: var(--size-4-1);
-	right: var(--size-4-1);
+	top: var(--size-4-2);
+	right: var(--size-4-2);
 	background: var(--background-primary);
 }

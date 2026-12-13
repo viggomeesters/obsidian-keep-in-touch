@@ -118,6 +118,8 @@ export class LogModal extends Modal {
 		const shots = contentEl.createDiv({ cls: "kit-shots" });
 		const drawShots = () => {
 			shots.empty();
+			// A wider window while a screenshot is attached, so it stays readable.
+			this.modalEl.toggleClass("kit-with-shots", this.images.length > 0);
 			this.images.forEach((image, i) => {
 				const shot = shots.createDiv({ cls: "kit-shot" });
 				shot.createEl("img", { attr: { src: image.url, alt: "Pasted screenshot" } });
