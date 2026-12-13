@@ -10,9 +10,11 @@ import {
 import {
 	CHANNEL_INFO,
 	CHANNELS,
+	clockTime,
 	dateKey,
 	describeFrequency,
 	FREQUENCY_CHOICES,
+	isClockTime,
 	isDateKey,
 	parseFrequency,
 	BIRTHDAY,
@@ -33,9 +35,10 @@ export class ContactSuggest extends FuzzySuggestModal<Contact> {
 		app: App,
 		private readonly contacts: Contact[],
 		private readonly then: (contact: Contact) => void,
+		placeholder = "Who did you talk to?",
 	) {
 		super(app);
-		this.setPlaceholder("Who did you talk to?");
+		this.setPlaceholder(placeholder);
 	}
 
 	getItems(): Contact[] {
@@ -55,6 +58,7 @@ export class ContactSuggest extends FuzzySuggestModal<Contact> {
 export class LogModal extends Modal {
 	private channel: Channel | null = null;
 	private date = dateKey(new Date());
+	private time = clockTime(new Date());
 	private note = "";
 	private images: (PastedImage & { url: string })[] = [];
 	/** Screenshots still being read; saving waits for them. */
@@ -103,11 +107,18 @@ export class LogModal extends Modal {
 		}
 
 		const today = dateKey(new Date());
-		new Setting(contentEl).setName("Day").addText((text) => {
+		const when = new Setting(contentEl).setName("When").addText((text) => {
 			text.inputEl.type = "date";
 			text.inputEl.max = today;
+			text.inputEl.setAttr("aria-label", "Day");
 			text.setValue(this.date).onChange((value) => (this.date = value));
 		});
+		when.addText((text) => {
+			text.inputEl.type = "time";
+			text.inputEl.setAttr("aria-label", "Time");
+			text.setValue(this.time).onChange((value) => (this.time = value));
+		});
+		when.settingEl.addClass("kit-when");
 		const note = contentEl.createEl("textarea", {
 			cls: "kit-note",
 			attr: {
@@ -211,6 +222,10 @@ export class LogModal extends Modal {
 			new Notice("Choose a day up to today.");
 			return;
 		}
+		if (!isClockTime(this.time)) {
+			new Notice("Choose a time.");
+			return;
+		}
 		this.saving = true;
 		try {
 			await Promise.all(this.reads);
@@ -223,6 +238,7 @@ export class LogModal extends Modal {
 				this.date,
 				this.note,
 				this.images.map(({ data, name, ext }) => ({ data, name, ext })),
+				this.time,
 			);
 			new Notice(`Contact saved: ${this.contact.name}`);
 			this.close();
@@ -323,17 +339,19 @@ export class EditContactModal extends Modal {
 		app: App,
 		private readonly plugin: KeepInTouch,
 		private readonly contact: Contact,
+		/** Opened from Add person: Keep in touch starts on. */
+		private readonly adding = false,
 	) {
 		super(app);
 	}
 
 	onOpen(): void {
 		this.modalEl.addClass("kit-modal");
-		this.setTitle(`Edit ${this.contact.name}`);
+		this.setTitle(this.adding ? `Keep in touch with ${this.contact.name}` : `Edit ${this.contact.name}`);
 		const { contentEl } = this;
 		const fallback = this.plugin.settings.defaultFrequency;
 		let name = this.contact.name;
-		let following = this.contact.ownFrequency || !fallback ? this.contact.frequency !== null : true;
+		let following = this.adding || (this.contact.ownFrequency || !fallback ? this.contact.frequency !== null : true);
 		let often = this.contact.ownFrequency && this.contact.frequency !== null ? String(this.contact.frequency) : "";
 
 		new Setting(contentEl).setName("Name").addText((text) =>

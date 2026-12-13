@@ -9,6 +9,7 @@ import {
 	TFile,
 	TFolder,
 	type ObsidianProtocolData,
+	moment,
 } from "obsidian";
 import { attachmentName, imageExtension, imagePath } from "./images.ts";
 import {
@@ -29,6 +30,7 @@ import {
 	toContact,
 	CHANNEL_INFO,
 	clockTime,
+	quoteLines,
 	completeInteraction,
 	fillTemplate,
 	todaysOccasions,
@@ -106,6 +108,7 @@ export default class KeepInTouch extends Plugin {
 			(params) => void this.handleUri(params),
 		);
 		this.addSettingTab(new KeepInTouchSettingTab(this.app, this));
+		this.addCommand({ id: "add-person", name: "Add a person to follow", callback: () => this.addPerson() });
 		this.addCommand({ id: "anniversaries-today", name: "Show today's anniversaries", callback: () => this.showAnniversaries(true) });
 		this.watch();
 		// Once the vault is indexed, and again when the day turns while Obsidian stays open.
@@ -286,6 +289,25 @@ export default class KeepInTouch extends Plugin {
 		new ContactSuggest(this.app, contacts, then).open();
 	}
 
+	/** Pick someone not followed yet and choose how often. */
+	addPerson(): void {
+		if (this.settings.defaultFrequency > 0) {
+			new Notice("Keep in touch: everyone is already followed with the default frequency.");
+			return;
+		}
+		const candidates = this.snapshot().contacts.filter((c) => c.frequency === null);
+		if (!candidates.length) {
+			new Notice("Keep in touch: everyone in your contacts is already followed. Add a person note first.");
+			return;
+		}
+		new ContactSuggest(
+			this.app,
+			candidates,
+			(contact) => new EditContactModal(this.app, this, contact, true).open(),
+			"Who do you want to keep in touch with?",
+		).open();
+	}
+
 	openEdit(contact: Contact): void {
 		new EditContactModal(this.app, this, contact).open();
 	}
@@ -333,6 +355,7 @@ export default class KeepInTouch extends Plugin {
 		date: string,
 		note: string,
 		images: PastedImage[] = [],
+		time: string = clockTime(new Date()),
 	): Promise<string> {
 		return this.queue(async () => {
 			const file = this.contactFile(contact.path);
@@ -348,17 +371,20 @@ export default class KeepInTouch extends Plugin {
 			// Always a wikilink: Obsidian indexes links in properties only in that form.
 			const link = `[[${this.app.metadataCache.fileToLinktext(file, path, true)}]]`;
 			const template = await this.readTemplate();
+			const title = `${CHANNEL_INFO[channel].label} with ${contact.name}`;
 			const fill = (text: string) =>
 				template === null ? null : this.fillChecked(template, {
 					date,
-					time: clockTime(new Date()),
-					title: `${CHANNEL_INFO[channel].label} with ${contact.name}`,
+					time,
+					title,
 					name: contact.name,
 					contact: link,
 					contactPath: contact.path.replace(/\.md$/, ""),
 					channel,
 					channelLabel: CHANNEL_INFO[channel].label,
 					note: text,
+					// Quote lines for a callout bubble; the title when nothing was written.
+					noteQuote: quoteLines(text || title),
 					folder,
 					folderUrl: this.folderUrl(folder),
 				});
@@ -381,12 +407,12 @@ export default class KeepInTouch extends Plugin {
 				const text = [note.trim(), ...embeds].filter(Boolean).join("\n\n");
 				let content = fill(text);
 				// A template without {{note}} still shows the screenshots.
-				if (content !== null && embeds.length && !/\{\{\s*note\s*\}\}/.test(template ?? "")) {
+				if (content !== null && embeds.length && !/\{\{\s*note(?:Quote)?\s*\}\}/.test(template ?? "")) {
 					content = `${content.replace(/\s*$/, "")}\n\n${embeds.join("\n\n")}\n`;
 				}
 				created = await this.app.vault.create(
 					path,
-					content ?? interactionNote({ date, channel, link, name: contact.name, note: text, settings: this.settings }),
+					content ?? interactionNote({ date, time, channel, link, name: contact.name, note: text, settings: this.settings }),
 				);
 			} catch (error) {
 				// Nothing half-written: take back the screenshots and the empty folder.
@@ -441,7 +467,11 @@ export default class KeepInTouch extends Plugin {
 
 	/** The filled template; throws before anything is written when its properties are not valid YAML. */
 	private fillChecked(template: string, values: TemplateValues): string {
-		const text = fillTemplate(template, values);
+		const text = fillTemplate(template, values, (date, format, locale) => {
+			const day = moment(date, "YYYY-MM-DD");
+			if (locale) day.locale(locale);
+			return day.format(format);
+		});
 		const info = getFrontMatterInfo(text);
 		if (info.exists) {
 			try {

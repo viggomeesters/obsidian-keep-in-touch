@@ -21,6 +21,8 @@ import {
 	parseProperties,
 	parseUri,
 	fillTemplate,
+	quoteLines,
+	isClockTime,
 	todaysOccasions,
 	peopleWall,
 	healthOf,
@@ -576,6 +578,7 @@ test("templates", () => {
 		channel: "call",
 		channelLabel: "Call",
 		note: "Talked about the move.",
+		noteQuote: "> Talked about the move.",
 		folder: "People/ann/20260314-contact-ann",
 		folderUrl: "file:///v/People/ann/20260314-contact-ann",
 	};
@@ -593,7 +596,7 @@ test("templates", () => {
 test("templates keep valid YAML", () => {
 	const values = {
 		date: TODAY, time: "14:05", title: "Call with Ann: work", name: "#Bo", contact: "[[ann]]", contactPath: "People/ann/ann",
-		channel: "call", channelLabel: "Call", note: 'Line one\nsays "hi"', folder: "People/a b", folderUrl: "file:///x",
+		channel: "call", channelLabel: "Call", note: 'Line one\nsays "hi"', noteQuote: "> x", folder: "People/a b", folderUrl: "file:///x",
 	};
 	const out = fillTemplate('---\ncreated: {{date}}\ntitle: {{title}}\nwho: {{name}}\ncontact: {{contact}}\nquoted: "{{note}}"\nsingle: \'{{name}}\'\n---\n# {{title}}\n{{note}}\n', values);
 	assert.equal(
@@ -690,4 +693,27 @@ test("short labels and the name property", () => {
 	assert.equal(nameProperty({ name: ["A", "B"] }), null);
 	assert.deepEqual(ownChanges({ title: "A", last_contact: "2026-01-01" }, { title: "B", last_contact: "2026-01-01" }, DEFAULT_SETTINGS, ["title"]), { title: "B" });
 	assert.deepEqual(ownChanges({ title: "A" }, { title: "B" }, DEFAULT_SETTINGS), {});
+});
+
+test("bubble placeholders: quote lines, formatted dates and the time", () => {
+	assert.equal(quoteLines("one\n\ntwo"), "> one\n>\n> two");
+	const values = {
+		date: TODAY, time: "09:30", title: "Chat with Ann", name: "Ann", contact: "[[ann]]", contactPath: "p/ann",
+		channel: "chat", channelLabel: "Chat", note: "Hi", noteQuote: "> Hi", folder: "f", folderUrl: "file:///f",
+	};
+	const format = (date: string, f: string, locale: string | null) => `${date}|${f}|${locale ?? "-"}`;
+	assert.equal(
+		fillTemplate("> [!activity-day|{{date}}] {{date:D MMMM YYYY|nl}}\n{{noteQuote}}\n> *{{time}}* {{date:HH:mm}} {{name:x}}", values, format),
+		`> [!activity-day|${TODAY}] ${TODAY}|D MMMM YYYY|nl\n> Hi\n> *09:30* ${TODAY}|HH:mm|- {{name:x}}`,
+	);
+	// Without a formatter a formatted date stays as written.
+	assert.equal(fillTemplate("{{date:YYYY}}", values), "{{date:YYYY}}");
+	assert.ok(isClockTime("23:59") && !isClockTime("24:00") && !isClockTime("9:05"));
+	assert.match(interactionNote({ date: TODAY, time: "09:30", channel: "call", link: "[[ann]]", name: "Ann", note: "", settings: S }), /\ntime: "09:30"\n/);
+});
+
+test("the summary of a bubble note is its first message line", () => {
+	const note = "---\na: 1\n---\n# Chat\n\n## Context\n\nChat met [[ann]] om 09:30.\n\n## Activity\n\n> [!activity-day|2026-12-12] 12 december 2026\n\n> [!activity-message|human] Viggo\n>\n> ![[shot.png]]\n> Talked about the move\n>\n> *09:30 · Viggo · Keep in touch*\n";
+	assert.equal(summaryOf(note), "Talked about the move");
+	assert.equal(summaryOf("# T\n\n> [!activity-message|human] V\n> *09:30 · V · K*\n\nPlain"), "Plain");
 });

@@ -74,15 +74,19 @@ The last contact on the dashboard is the latest of the person's `last_contact` a
 
 ### Your own template
 
+To add someone to the People wall, use **Add person** on the People card (or the command *Add a person to follow*) and choose how often.
+
 To match your vault's conventions, point *Settings → Contact notes → Template* at a note. **Contact had** then fills that note instead of the built-in one:
 
 | Placeholder | Becomes |
 |---|---|
-| `{{date}}`, `{{time}}` | the day of the contact, and the time you saved it |
+| `{{date}}`, `{{time}}` | the day and time of the contact (both chosen when you log it) |
+| `{{date:D MMMM YYYY}}`, `{{date:D MMMM YYYY\|nl}}` | the day in a [Moment format](https://momentjs.com/docs/#/displaying/format/), optionally in another language |
 | `{{title}}` | "Call with Ann de Vries" |
 | `{{name}}`, `{{contact}}`, `{{contactPath}}` | the person's name, a wikilink to their note, and its path |
 | `{{channel}}`, `{{channelLabel}}` | `call`, and "Call" |
-| `{{note}}` | what you typed |
+| `{{note}}` | what you typed, with any pasted screenshots |
+| `{{noteQuote}}` | the same as quote lines (`> …`), for a callout such as an Activity bubble; the title when you typed nothing |
 | `{{folder}}`, `{{folderUrl}}` | the new note's folder, and its `file://` address on desktop |
 
 In the properties, each value is written so the YAML stays valid (quoted where needed). `{{folderUrl}}` is empty on mobile. Whatever the template holds, the plugin makes sure the date, `contact` and `channel` properties are set, so the contact counts on the dashboard.

@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Logging a contact asks the time as well as the day (default now); `{{time}}` is that time and the built-in note records it as `time`.
+- Template placeholders `{{noteQuote}}` (the note as quote lines, for a callout bubble) and `{{date:FORMAT}}` / `{{date:FORMAT|locale}}`. *Recent contacts* shows the first line of an Activity bubble.
+- People: **Add person** picks someone not followed yet and sets how often (also a command).
+
 ### Changed
 
 - People cards: less text. Small labels for the last contact (opens its note) and how often, a small ✓ for *Contact had*; the Later button is gone from the card (the command stays). Hover a card for ⋯ (or right-click): Edit the name, how often and whether you keep in touch, log a contact or open the note.
