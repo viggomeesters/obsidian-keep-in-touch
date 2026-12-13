@@ -22,6 +22,9 @@ import {
 	describeYears,
 	type Occasion,
 	ACTION_INFO,
+	actionsFor,
+	actionState,
+	occasionKey,
 	type AnniversaryAction,
 	type Channel,
 	type Contact,
@@ -459,6 +462,8 @@ export class AnniversaryModal extends Modal {
 		this.modalEl.addClass("kit-modal", "kit-reminder");
 		const count = this.occasions.length;
 		this.setTitle(count === 1 ? "An anniversary today" : `${count} anniversaries today`);
+		const snapshot = this.plugin.snapshot();
+		const today = dateKey(new Date());
 		const list = this.contentEl.createDiv({ cls: "kit-reminder-list" });
 		for (const o of this.occasions) {
 			const row = list.createDiv({ cls: ["kit-reminder-row", kindClass(o.label)] });
@@ -467,11 +472,29 @@ export class AnniversaryModal extends Modal {
 			text.createDiv({ cls: "kit-reminder-name", text: o.contact.name });
 			const years = describeYears(o);
 			text.createDiv({ cls: "kit-reminder-meta", text: `${o.label}${years ? ` · ${years}` : ""}` });
-			const done = row.createEl("button", { cls: "mod-cta", text: "Congratulated" });
-			done.addEventListener("click", () => {
-				this.close();
-				this.plugin.openAction(o, "congratulate");
-			});
+			// Gift and card while still open, then a wide Congratulate, as in the Today bar.
+			const record = snapshot.anniversaries.get(occasionKey(o.contact.path, o.label, o.date));
+			const acts = row.createDiv({ cls: "kit-acts" });
+			for (const action of actionsFor(o.contact, o.label)) {
+				if (record?.done[action] !== undefined) continue;
+				const info = ACTION_INFO[action];
+				const congratulate = action === "congratulate";
+				const button = acts.createEl("button", {
+					cls: [
+						"kit-act",
+						"clickable-icon",
+						`is-${actionState(o.date, action, today)}`,
+						...(congratulate ? ["kit-act-congratulate", "is-wide"] : []),
+					],
+					attr: { "aria-label": `${info.label}: ${o.contact.name}` },
+				});
+				setIcon(button.createSpan({ cls: "kit-act-icon", attr: { "aria-hidden": "true" } }), info.icon);
+				if (congratulate) button.createSpan({ cls: "kit-act-label", text: "Congratulate" });
+				button.addEventListener("click", () => {
+					this.close();
+					this.plugin.openAction(o, action);
+				});
+			}
 		}
 		const footer = this.contentEl.createDiv({ cls: "kit-modal-footer" });
 		const open = footer.createEl("button", { text: "Open dashboard" });

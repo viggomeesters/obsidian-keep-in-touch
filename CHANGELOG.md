@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- The anniversary pop-up has the purple Congratulate button and the open gift and card actions, like the Today bar.
 - *Coming up*: the action buttons line up: each kind in its own column, also when one is turned off, whatever the day label.
 
 ### Added
