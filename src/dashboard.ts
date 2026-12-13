@@ -2,6 +2,7 @@ import {
 	ItemView,
 	MarkdownRenderChild,
 	Menu,
+	Notice,
 	setIcon,
 	TFile,
 	type WorkspaceLeaf,
@@ -15,6 +16,11 @@ import {
 	shortFrequency,
 	peopleWall,
 	todaysOccasions,
+	ACTION_INFO,
+	ACTIONS,
+	PAST_DAYS,
+	actionsFor,
+	occasionKey,
 	CHANNEL_INFO,
 	colourIndex,
 	dateKey,
@@ -347,10 +353,10 @@ export class Dashboard {
 		}
 		const card = this.card(root, "Today", "cake");
 		const list = card.createDiv({ cls: "kit-bars", attr: { role: "list" } });
-		for (const o of occasions) this.occasionBar(list, o);
+		for (const o of occasions) this.occasionBar(list, o, snapshot);
 	}
 
-	private occasionBar(list: HTMLElement, o: Occasion): void {
+	private occasionBar(list: HTMLElement, o: Occasion, snapshot: Snapshot): void {
 		const bar = list.createDiv({ cls: ["kit-bar", "kit-bar-occasion", kindClass(o.label)], attr: { role: "listitem" } });
 		const face = this.face(bar, o.contact, "m");
 		face.addClass("kit-face-kind", kindClass(o.label));
@@ -360,14 +366,94 @@ export class Dashboard {
 		this.nameLink(title, o.contact);
 		const years = describeYears(o);
 		main.createDiv({ cls: "kit-bar-meta", text: `${o.label} today${years ? ` · ${years}` : ""}` });
-		const actions = bar.createDiv({ cls: "kit-bar-actions" });
-		const done = actions.createEl("button", {
-			cls: "kit-action mod-cta",
-			attr: { "aria-label": `Log that you congratulated ${o.contact.name}`, "data-focus": `cong:${o.contact.path}:${o.label}` },
+		this.actionButtons(bar, o, snapshot);
+		this.occasionMenu(bar, o, snapshot);
+	}
+
+	/** Gift, card and congratulate for one anniversary: green once done; a done one opens the note. */
+	private actionButtons(parent: HTMLElement, o: Occasion, snapshot: Snapshot): void {
+		const record = snapshot.anniversaries.get(occasionKey(o.contact.path, o.label, o.date));
+		const actions = actionsFor(o.contact, o.label);
+		const box = parent.createDiv({ cls: "kit-acts" });
+		for (const action of actions) {
+			const info = ACTION_INFO[action];
+			const doneOn = record?.done[action];
+			const done = doneOn !== undefined;
+			const button = box.createEl("button", {
+				cls: ["kit-act", "clickable-icon", ...(done ? ["is-done"] : [])],
+				attr: {
+					"aria-label": done
+						? `${info.done}${doneOn ? ` on ${longDate(doneOn)}` : ""}: open the note`
+						: `${info.label}: ${o.contact.name}`,
+					"aria-pressed": String(done),
+					"data-focus": `act:${o.contact.path}:${o.label}:${action}`,
+				},
+			});
+			setIcon(button, info.icon);
+			button.addEventListener("click", (event) => {
+				event.stopPropagation();
+				if (done && record) this.openPath(record.path);
+				else this.plugin.openAction(o, action);
+			});
+		}
+		if (!actions.length) box.addClass("is-empty");
+	}
+
+	/** Right-click or ⋯ on an anniversary: which actions apply, undo, open the note. */
+	private occasionMenu(row: HTMLElement, o: Occasion, snapshot: Snapshot): void {
+		const show = (event: MouseEvent) => {
+			const record = snapshot.anniversaries.get(occasionKey(o.contact.path, o.label, o.date));
+			const applies = actionsFor(o.contact, o.label);
+			const menu = new Menu();
+			for (const action of ACTIONS) {
+				const on = applies.includes(action);
+				menu.addItem((item) =>
+					item
+						.setTitle(ACTION_INFO[action].label)
+						.setIcon(ACTION_INFO[action].icon)
+						.setChecked(on)
+						.onClick(() => {
+							this.plugin.setActionApplies(o.contact, o.label, action, !on).catch((error: unknown) => {
+								console.error("Keep in touch: could not change the actions", error);
+								new Notice(`Keep in touch: could not update ${o.contact.name}. Nothing was changed.`);
+							});
+						}),
+				);
+			}
+			if (record) {
+				menu.addSeparator();
+				for (const action of ACTIONS) {
+					if (record.done[action] === undefined) continue;
+					menu.addItem((item) =>
+						item
+							.setTitle(`Undo: ${ACTION_INFO[action].done}`)
+							.setIcon("undo-2")
+							.onClick(() => void this.plugin.undoAction(record, action)),
+					);
+				}
+				menu.addItem((item) => item.setTitle("Open note").setIcon("file-text").onClick(() => this.openPath(record.path)));
+			}
+			menu.showAtMouseEvent(event);
+		};
+		const more = row.createEl("button", {
+			cls: "kit-more clickable-icon",
+			attr: { "aria-label": `Actions for this ${o.label.toLowerCase()}`, type: "button" },
 		});
-		setIcon(done.createSpan({ attr: { "aria-hidden": "true" } }), "check");
-		done.createSpan({ cls: "kit-action-label", text: "Congratulated" });
-		done.addEventListener("click", () => this.plugin.openLog(o.contact));
+		setIcon(more, "more-horizontal");
+		more.addEventListener("click", (event) => {
+			event.stopPropagation();
+			show(event);
+		});
+		row.addEventListener("contextmenu", (event) => {
+			event.preventDefault();
+			event.stopPropagation();
+			show(event);
+		});
+	}
+
+	private openPath(path: string): void {
+		const file = this.plugin.app.vault.getAbstractFileByPath(path);
+		if (file instanceof TFile) void this.plugin.app.workspace.getLeaf(!this.embedded).openFile(file);
 	}
 
 	/** Everyone followed, always in the same order (most frequent first), coloured by how they are doing. */
@@ -625,6 +711,7 @@ export class Dashboard {
 		parent: HTMLElement,
 		o: Occasion,
 		inDays: number | null,
+		snapshot: Snapshot | null = null,
 	): void {
 		const row = parent.createDiv({
 			cls: ["kit-row", ...(inDays === 0 ? ["is-today"] : [])],
@@ -640,12 +727,14 @@ export class Dashboard {
 				.filter(Boolean)
 				.join(" · "),
 		});
+		if (snapshot) this.actionButtons(row, o, snapshot);
 		if (inDays !== null) {
 			row.createSpan({
-				cls: ["kit-pill", inDays === 0 ? "kit-pill-birthday" : "kit-pill-ok"],
+				cls: ["kit-pill", inDays === 0 ? "kit-pill-birthday" : inDays < 0 ? "kit-pill-past" : "kit-pill-ok"],
 				text: inDays === 0 ? "Today" : relativeDays(inDays),
 			});
 		}
+		if (snapshot) this.occasionMenu(row, o, snapshot);
 	}
 
 	// ---- Upcoming anniversaries -----------------------------------------------
@@ -653,7 +742,7 @@ export class Dashboard {
 	private upcoming(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const days = this.plugin.settings.birthdayDays;
 		const card = this.card(root, `Coming up in the next ${days} days`, "cake");
-		const rows = upcomingOccasions(snapshot.contacts, today, days);
+		const rows = upcomingOccasions(snapshot.contacts, today, days, PAST_DAYS);
 		if (!rows.length) {
 			card.createDiv({
 				cls: "kit-muted",
@@ -662,7 +751,7 @@ export class Dashboard {
 			return;
 		}
 		const list = card.createDiv({ cls: "kit-list" });
-		for (const o of rows) this.occasionRow(list, o, o.inDays);
+		for (const o of rows) this.occasionRow(list, o, o.inDays, snapshot);
 	}
 
 	// ---- Recent interactions ------------------------------------------------

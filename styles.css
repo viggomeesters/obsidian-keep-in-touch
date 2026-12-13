@@ -909,3 +909,60 @@ a.kit-chip-link:focus-visible {
 .is-mobile .kit-person .kit-more {
 	opacity: 1;
 }
+
+/* Anniversary actions: gift, card, congratulate. Green once done. */
+.kit-acts {
+	display: flex;
+	gap: var(--size-4-1);
+	flex-shrink: 0;
+}
+
+.kit-act {
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border-radius: 50%;
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+}
+
+.kit-act svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.kit-act:hover {
+	color: var(--text-normal);
+	border-color: var(--interactive-accent);
+}
+
+.kit-act.is-done {
+	color: rgb(var(--color-green-rgb, 8, 185, 78));
+	border-color: rgba(var(--color-green-rgb, 8, 185, 78), 0.6);
+	background-color: rgba(var(--color-green-rgb, 8, 185, 78), 0.14);
+}
+
+.kit-pill-past {
+	--kit-pill: var(--mono-rgb-100, 128, 128, 128);
+}
+
+.kit-row .kit-more,
+.kit-bar .kit-more {
+	opacity: 0;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.kit-row:hover .kit-more,
+.kit-bar:hover .kit-more,
+.kit-row .kit-more:focus-visible,
+.kit-bar .kit-more:focus-visible,
+.is-mobile .kit-row .kit-more,
+.is-mobile .kit-bar .kit-more {
+	opacity: 1;
+}
+
+.kit-action-meta {
+	color: var(--text-muted);
+	margin-bottom: var(--size-4-2);
+}

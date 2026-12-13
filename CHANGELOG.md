@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Anniversary actions: gift, card and congratulate as buttons in *Coming up* and *Today*, each with a pop-up; done ones stay green. One note per anniversary holds an entry per action and the done dates; congratulating counts as contact. Per anniversary you choose which actions apply (`anniversary_skip` on the person). *Coming up* keeps anniversaries 3 days after the day. Settings for the anniversary template, day heading and entry.
 - Logging a contact asks the time as well as the day (default now); `{{time}}` is that time and the built-in note records it as `time`.
 - Template placeholders `{{noteQuote}}` (the note as quote lines, for a callout bubble) and `{{date:FORMAT}}` / `{{date:FORMAT|locale}}`. *Recent contacts* shows the first line of an Activity bubble.
 - People: **Add person** picks someone not followed yet and sets how often (also a command).
