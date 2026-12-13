@@ -654,8 +654,14 @@ test("the people wall", () => {
 	];
 	assert.deepEqual(peopleWall(list).map((c) => c.name), ["Late with birthday", "Week late", "Fine", "Soon", "Long late", "Never"]);
 	assert.equal(healthOf(dueOf(list[3], TODAY)), "ok");
-	assert.equal(healthOf(dueOf(list[4], TODAY)), "soon");
+	assert.equal(healthOf(dueOf(list[4], TODAY)), "ok");
 	assert.equal(healthOf(dueOf(list[0], TODAY)), "neglected");
+	assert.equal(healthOf(dueOf(list[2], TODAY)), "neglected");
+	const inDays = (days: number) => contact({ frequency: 7, lastContact: addDays(TODAY, days - 7) });
+	assert.equal(healthOf(dueOf(inDays(2), TODAY)), "ok");
+	assert.equal(healthOf(dueOf(inDays(1), TODAY)), "soon");
+	assert.equal(healthOf(dueOf(inDays(0), TODAY)), "soon");
+	assert.equal(healthOf(dueOf(inDays(-1), TODAY)), "neglected");
 });
 
 test("today's anniversaries", () => {

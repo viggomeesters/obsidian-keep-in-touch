@@ -10,9 +10,9 @@ A personal relationship manager for Obsidian. See at a glance who you have not s
 
 - **Dashboard.** Click the people icon in the ribbon (or run **Keep in Touch: Open dashboard**). Four tiles show how many people need contact now, who is due this week, anniversaries in the next 30 days and how many people you follow. Below: *Today*, *People*, the *Anniversaries* calendar, *Coming up* and *Recent contacts*.
 - **Today.** A bar for each birthday or other anniversary of today, so you congratulate that day. Nothing when there is none.
-- **People.** Everyone you follow as a card, always in the same order (most frequent contact first): green when fine, orange when due within a week, red when they need contact.
+- **People.** Everyone you follow as a card, always in the same order (most frequent contact first): green when fine, orange on the day before and the day contact is due, red once overdue or never contacted.
 - **Anniversary pop-up.** On the day of a birthday or anniversary, Obsidian shows it when it opens, once a day, even without the dashboard open. Turn it off in the settings, or run **Show today's anniversaries**.
-- **Faces and rings.** Each person gets an avatar: their photo, or initials in their own colour. A ring around it fills as the next contact comes closer, turns orange in the last week and red when you are overdue; dashed when you have no contact on record.
+- **Faces and rings.** Each person gets an avatar: their photo, or initials in their own colour. A ring around it fills as the next contact comes closer, turns orange the day before and on the day contact is due, and red once you are overdue; dashed when you have no contact on record.
 - **Anniversary calendar.** A month view of birthdays and your own yearly dates (a wedding, the day you met, a pet's adoption), one colour per kind. Click a day to see who and how many years.
 - **Contact had.** One click on a person opens a small window: choose Chat, Call, In person or Other, the day (today by default) and an optional note. Saving creates one note for that contact and moves the person's last contact forward.
 - **Later.** The alarm button puts someone on hold for a week (configurable): grey on the People wall and not counted as needing contact, without pretending you were in touch.

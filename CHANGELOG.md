@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- People: orange only the day before and the day contact is due; red once overdue or never contacted. Ring and label follow the card colour.
+
 ### Added
 
 - *Log contact* saves with Enter; Shift+Enter makes a new line in the note.

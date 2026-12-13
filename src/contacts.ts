@@ -1008,8 +1008,9 @@ export type Health = "ok" | "soon" | "neglected" | "snoozed";
 
 export function healthOf(due: Due): Health {
 	if (due.state === "snoozed") return "snoozed";
-	if (due.state === "overdue" || due.state === "due") return "neglected";
-	if (due.state === "upcoming") return "soon";
+	// Orange only on the day before and the day itself; overdue or never contacted is red.
+	if (due.state === "overdue" || due.inDays === null) return "neglected";
+	if (due.inDays <= 1) return "soon";
 	return "ok";
 }
 
