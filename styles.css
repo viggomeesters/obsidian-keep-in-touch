@@ -379,6 +379,7 @@ body:not(.is-phone) .kit-modal.kit-with-shots {
 }
 
 .kit-person {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -502,16 +503,78 @@ body:not(.is-phone) .kit-modal.kit-with-shots {
 	width: 100%;
 }
 
-.kit-person-meta {
-	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
+/* Small labels on a person card: last contact (a link to its note) and how often. */
+.kit-chips {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--size-4-1);
 }
 
-.kit-person-actions {
+.kit-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 1px var(--size-4-2);
+	border-radius: var(--radius-s);
+	background-color: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.6;
+	text-decoration: none;
+}
+
+.kit-chip-icon {
+	display: inline-flex;
+}
+
+.kit-chip-icon svg {
+	width: 12px;
+	height: 12px;
+}
+
+a.kit-chip-link:hover,
+a.kit-chip-link:focus-visible {
+	color: var(--text-normal);
+	background-color: var(--background-modifier-active-hover);
+}
+
+.kit-person-foot {
 	display: flex;
 	align-items: center;
+	justify-content: center;
 	gap: var(--size-4-1);
-	margin-top: auto;
+	margin-top: var(--size-4-1);
+}
+
+.kit-person .kit-had {
+	padding: var(--size-2-1);
+	border-radius: 50%;
+	color: var(--text-muted);
+}
+
+.kit-person .kit-had svg {
+	width: 14px;
+	height: 14px;
+}
+
+.kit-person .kit-had:hover {
+	color: var(--interactive-accent);
+}
+
+/* The ⋯ button appears on hover, like Marquee's cards. */
+.kit-person .kit-more {
+	position: absolute;
+	top: var(--size-4-1);
+	right: var(--size-4-1);
+	opacity: 0;
+	border-radius: 50%;
+}
+
+.kit-person:hover .kit-more,
+.kit-person .kit-more:focus-visible {
+	opacity: 1;
 }
 
 .kit-ring {
@@ -820,4 +883,9 @@ body:not(.is-phone) .kit-modal.kit-with-shots {
 	top: var(--size-4-2);
 	right: var(--size-4-2);
 	background: var(--background-primary);
+}
+
+/* No hover on touch screens: keep the ⋯ button visible. */
+.is-mobile .kit-person .kit-more {
+	opacity: 1;
 }

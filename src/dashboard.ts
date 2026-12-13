@@ -1,6 +1,7 @@
 import {
 	ItemView,
 	MarkdownRenderChild,
+	Menu,
 	setIcon,
 	TFile,
 	type WorkspaceLeaf,
@@ -10,6 +11,8 @@ import {
 	kindClass,
 	dueOf,
 	healthOf,
+	shortDays,
+	shortFrequency,
 	peopleWall,
 	todaysOccasions,
 	CHANNEL_INFO,
@@ -367,22 +370,6 @@ export class Dashboard {
 		done.addEventListener("click", () => this.plugin.openLog(o.contact));
 	}
 
-	private contactButtons(actions: HTMLElement, contact: Contact): void {
-		const had = actions.createEl("button", {
-			cls: "kit-action",
-			attr: { "aria-label": `Log a contact with ${contact.name}`, "data-focus": `had:${contact.path}` },
-		});
-		setIcon(had.createSpan({ attr: { "aria-hidden": "true" } }), "check");
-		had.createSpan({ cls: "kit-action-label", text: "Contact had" });
-		had.addEventListener("click", () => this.plugin.openLog(contact));
-		const later = actions.createEl("button", {
-			cls: "kit-action clickable-icon",
-			attr: { "aria-label": `Remind me about ${contact.name} in ${this.plugin.settings.snoozeDays} days`, "data-focus": `later:${contact.path}` },
-		});
-		setIcon(later, "alarm-clock-off");
-		later.addEventListener("click", () => void this.plugin.snoozeContact(contact));
-	}
-
 	/** Everyone followed, always in the same order (most frequent first), coloured by how they are doing. */
 	private people(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const people = peopleWall(snapshot.contacts);
@@ -408,33 +395,82 @@ export class Dashboard {
 			const health = healthOf(due);
 			const person = grid.createDiv({ cls: ["kit-person", `kit-person-${health}`] });
 			this.ringFace(person, contact, health, today);
+			this.moreButton(person, contact);
+			person.addEventListener("contextmenu", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				this.personMenu(contact).showAtMouseEvent(event);
+			});
 			const body = person.createDiv({ cls: "kit-person-body" });
 			this.nameLink(body, contact);
-			this.lastContactLine(body, contact, latest.get(contact.path), today);
-			body.createSpan({ cls: ["kit-pill", `kit-pill-${health}`], text: due.state === "snoozed" ? "Later" : dueText(due) });
-			this.contactButtons(person.createDiv({ cls: "kit-person-actions" }), contact);
+			const chips = body.createDiv({ cls: "kit-chips" });
+			this.lastContactChip(chips, contact, latest.get(contact.path), today);
+			if (contact.frequency !== null) {
+				const often = chips.createSpan({
+					cls: "kit-chip",
+					attr: { title: `Contact ${describeFrequency(contact.frequency)}` },
+				});
+				setIcon(often.createSpan({ cls: "kit-chip-icon", attr: { "aria-hidden": "true" } }), "repeat");
+				often.createSpan({ text: shortFrequency(contact.frequency) });
+			}
+			const foot = body.createDiv({ cls: "kit-person-foot" });
+			foot.createSpan({ cls: ["kit-pill", `kit-pill-${health}`], text: due.state === "snoozed" ? "Later" : dueText(due) });
+			const had = foot.createEl("button", {
+				cls: "kit-had clickable-icon",
+				attr: { "aria-label": `Contact had with ${contact.name}`, "data-focus": `had:${contact.path}` },
+			});
+			setIcon(had, "check");
+			had.addEventListener("click", () => this.plugin.openLog(contact));
 		}
 	}
 
-	/** "Last contact today · every week", where "today" opens the note it was logged in. */
-	private lastContactLine(parent: HTMLElement, contact: Contact, item: Interaction | undefined, today: string): void {
-		const meta = parent.createDiv({ cls: "kit-person-meta" });
-		if (!contact.lastContact || !item || item.date !== contact.lastContact) {
-			meta.setText(this.lastContactText(contact, today));
-			return;
+	/** A small label with the last contact ("9d"); it opens the note it was logged in. */
+	private lastContactChip(parent: HTMLElement, contact: Contact, item: Interaction | undefined, today: string): void {
+		const last = contact.lastContact;
+		const text = last ? shortDays(daysBetween(today, last)) : "never";
+		const title = last ? `Last contact ${longDate(last)} (${relativeDays(daysBetween(today, last))})` : "No contact recorded yet";
+		const linked = last && item && item.date === last;
+		const chip = linked
+			? parent.createEl("a", { cls: "kit-chip kit-chip-link", href: "#", attr: { title: `${title}: open the note` } })
+			: parent.createSpan({ cls: "kit-chip", attr: { title } });
+		setIcon(chip.createSpan({ cls: "kit-chip-icon", attr: { "aria-hidden": "true" } }), "history");
+		chip.createSpan({ text });
+		if (linked) {
+			chip.addEventListener("click", (event) => {
+				event.preventDefault();
+				void this.open(item.path, event);
+			});
 		}
-		meta.appendText("Last contact ");
-		this.noteLink(meta, item.path, relativeDays(daysBetween(today, contact.lastContact)), `Open the note of ${longDate(item.date)}`);
-		if (contact.frequency !== null) meta.appendText(` · ${describeFrequency(contact.frequency)}`);
 	}
 
-	private lastContactText(contact: Contact, today: string): string {
-		const freq =
-			contact.frequency !== null ? describeFrequency(contact.frequency) : "";
-		const last = contact.lastContact
-			? `Last contact ${relativeDays(daysBetween(today, contact.lastContact))}`
-			: "No contact recorded yet";
-		return freq ? `${last} · ${freq}` : last;
+	/** The ⋯ button that shows on hover, like Marquee's cards. */
+	private moreButton(parent: HTMLElement, contact: Contact): void {
+		const button = parent.createEl("button", {
+			cls: "kit-more clickable-icon",
+			attr: { "aria-label": `Actions for ${contact.name}`, type: "button", "data-focus": `more:${contact.path}` },
+		});
+		setIcon(button, "more-horizontal");
+		button.addEventListener("click", (event) => {
+			event.stopPropagation();
+			this.personMenu(contact).showAtMouseEvent(event);
+		});
+	}
+
+	private personMenu(contact: Contact): Menu {
+		const menu = new Menu();
+		menu.addItem((item) =>
+			item.setTitle("Edit…").setIcon("pencil").onClick(() => this.plugin.openEdit(contact)),
+		);
+		menu.addItem((item) =>
+			item.setTitle("Contact had…").setIcon("check").onClick(() => this.plugin.openLog(contact)),
+		);
+		menu.addItem((item) =>
+			item.setTitle("Open note").setIcon("file-text").onClick(() => {
+				const file = this.plugin.app.vault.getAbstractFileByPath(contact.path);
+				if (file instanceof TFile) void this.plugin.app.workspace.getLeaf(!this.embedded).openFile(file);
+			}),
+		);
+		return menu;
 	}
 
 	// ---- Calendar ---------------------------------------------------------------

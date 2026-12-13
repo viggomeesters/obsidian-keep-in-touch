@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- People cards: less text. Small labels for the last contact (opens its note) and how often, a small ✓ for *Contact had*; the Later button is gone from the card (the command stays). Hover a card for ⋯ (or right-click): Edit the name, how often and whether you keep in touch, log a contact or open the note.
 - Dashboard: the anniversary calendar and *Coming up* sit above *People*. In *Recent contacts* the name opens the person and the date opens the logged note; on a People card "Last contact …" opens that person's latest logged note.
 - People: orange only the day before and the day contact is due; red once overdue or never contacted. Ring and label follow the card colour.
 
