@@ -4,9 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Added
+### Changed
 
 - People: orange only the day before and the day contact is due; red once overdue or never contacted. Ring and label follow the card colour.
+
+### Added
+
 - *Log contact* saves with Enter; Shift+Enter makes a new line in the note.
 - Paste a screenshot into the note of *Log contact*: the image, or the path Clop or Finder puts on the clipboard, is saved next to the interaction note and embedded below the note.
 - Dashboard with four tiles (contact now, this week, birthdays, followed), *Contact needed* with **Contact had** and **Later**, upcoming birthdays and recent contacts (#1).

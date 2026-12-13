@@ -206,17 +206,11 @@
 	background-color: rgba(var(--kit-pill), 0.14);
 }
 
-.kit-pill-overdue,
-.kit-pill-due {
-	--kit-pill: var(--color-red-rgb, 233, 49, 71);
-}
-
 .kit-pill-neglected {
 	--kit-pill: var(--color-red-rgb, 233, 49, 71);
 }
 
-.kit-pill-soon,
-.kit-pill-upcoming {
+.kit-pill-soon {
 	--kit-pill: var(--color-orange-rgb, 236, 117, 0);
 }
 
@@ -396,7 +390,7 @@ body:not(.is-phone) .kit-modal.kit-with-shots {
 	text-align: center;
 }
 
-/* Health on the people wall: green fine, orange due within a week, red needs contact. */
+/* Health on the people wall: green fine, orange due today or tomorrow, red overdue or never contacted. */
 
 .kit-health-ok { --kit-health: var(--color-green-rgb, 8, 185, 78); }
 .kit-health-soon { --kit-health: var(--color-orange-rgb, 236, 117, 0); }
