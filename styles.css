@@ -211,6 +211,11 @@
 	--kit-pill: var(--color-red-rgb, 233, 49, 71);
 }
 
+.kit-pill-neglected {
+	--kit-pill: var(--color-red-rgb, 233, 49, 71);
+}
+
+.kit-pill-soon,
 .kit-pill-upcoming {
 	--kit-pill: var(--color-orange-rgb, 236, 117, 0);
 }
@@ -525,12 +530,11 @@ body:not(.is-phone) .kit-modal.kit-with-shots {
 	justify-content: center;
 }
 
-.kit-ring-upcoming {
+.kit-ring-soon {
 	--kit-ring: var(--color-orange-rgb, 236, 117, 0);
 }
 
-.kit-ring-overdue,
-.kit-ring-due {
+.kit-ring-neglected {
 	--kit-ring: var(--color-red-rgb, 233, 49, 71);
 }
 

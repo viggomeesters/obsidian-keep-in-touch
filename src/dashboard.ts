@@ -30,6 +30,7 @@ import {
 	weekdayOf,
 	type Contact,
 	type Due,
+	type Health,
 	type Interaction,
 	type Occasion,
 } from "./contacts.ts";
@@ -297,14 +298,14 @@ export class Dashboard {
 	private ringFace(
 		parent: HTMLElement,
 		contact: Contact,
-		due: Due,
+		health: Health,
 		today: string,
 	): void {
 		const progress = progressOf(contact, today);
 		const wrap = parent.createDiv({
 			cls: [
 				"kit-ring",
-				`kit-ring-${due.state}`,
+				`kit-ring-${health}`,
 				...(progress === Infinity ? ["is-unknown"] : []),
 			],
 		});
@@ -391,7 +392,7 @@ export class Dashboard {
 			return;
 		}
 		const legend = card.createDiv({ cls: "kit-legend kit-health-legend" });
-		for (const [health, label] of [["ok", "Fine"], ["soon", "Due within a week"], ["neglected", "Needs contact"]] as const) {
+		for (const [health, label] of [["ok", "Fine"], ["soon", "Due today or tomorrow"], ["neglected", "Needs contact"]] as const) {
 			const item = legend.createSpan({ cls: "kit-legend-item" });
 			item.createSpan({ cls: ["kit-legend-dot", `kit-health-${health}`] });
 			item.createSpan({ text: label });
@@ -401,11 +402,11 @@ export class Dashboard {
 			const due = dueOf(contact, today);
 			const health = healthOf(due);
 			const person = grid.createDiv({ cls: ["kit-person", `kit-person-${health}`] });
-			this.ringFace(person, contact, due, today);
+			this.ringFace(person, contact, health, today);
 			const body = person.createDiv({ cls: "kit-person-body" });
 			this.nameLink(body, contact);
 			body.createDiv({ cls: "kit-person-meta", text: this.lastContactText(contact, today) });
-			body.createSpan({ cls: ["kit-pill", `kit-pill-${due.state}`], text: due.state === "snoozed" ? "Later" : dueText(due) });
+			body.createSpan({ cls: ["kit-pill", `kit-pill-${health}`], text: due.state === "snoozed" ? "Later" : dueText(due) });
 			this.contactButtons(person.createDiv({ cls: "kit-person-actions" }), contact);
 		}
 	}
