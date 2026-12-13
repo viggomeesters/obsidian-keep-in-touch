@@ -684,7 +684,10 @@ test("short labels and the name property", () => {
 	assert.deepEqual([7, 14, 30, 90, 180, 365, 730, 45].map(shortFrequency), ["1w", "2w", "1mo", "3mo", "6mo", "1y", "2y", "45d"]);
 	assert.equal(nameProperty({ name: "Ann", title: "x" }), "name");
 	assert.equal(nameProperty({ title: "Ann" }), "title");
-	assert.equal(nameProperty({ name: " " }), "title");
+	assert.equal(nameProperty({ name: " " }), "name");
+	assert.equal(nameProperty({ title: { nl: "Directeur" } }), "name");
+	assert.equal(nameProperty({}), "name");
+	assert.equal(nameProperty({ name: ["A", "B"] }), null);
 	assert.deepEqual(ownChanges({ title: "A", last_contact: "2026-01-01" }, { title: "B", last_contact: "2026-01-01" }, DEFAULT_SETTINGS, ["title"]), { title: "B" });
 	assert.deepEqual(ownChanges({ title: "A" }, { title: "B" }, DEFAULT_SETTINGS), {});
 });

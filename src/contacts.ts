@@ -230,9 +230,15 @@ export function parseFrequency(value: unknown): number | null {
 	return days >= 1 && days <= MAX_DAYS ? days : null;
 }
 
-/** The property that holds a contact's display name: `name` when set, else `title`. */
-export function nameProperty(fm: Frontmatter): "name" | "title" {
-	return text(fm.name) !== null ? "name" : "title";
+/**
+ * The property to write a new display name to: `title` when that is where the
+ * name comes from, else `name`. Null when `name` holds something other than
+ * text (a list or map), so it is never overwritten.
+ */
+export function nameProperty(fm: Frontmatter): "name" | "title" | null {
+	if (text(fm.name) === null && text(fm.title) !== null) return "title";
+	const name: unknown = fm.name;
+	return name === undefined || name === null || typeof name === "string" ? "name" : null;
 }
 
 /** A short number of days for a label: "today", "9d", "6w", "3mo", "2y". */

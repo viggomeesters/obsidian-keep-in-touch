@@ -398,6 +398,7 @@ export class Dashboard {
 			this.moreButton(person, contact);
 			person.addEventListener("contextmenu", (event) => {
 				event.preventDefault();
+				event.stopPropagation();
 				this.personMenu(contact).showAtMouseEvent(event);
 			});
 			const body = person.createDiv({ cls: "kit-person-body" });

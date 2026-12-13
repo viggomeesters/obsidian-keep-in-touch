@@ -476,17 +476,27 @@ export default class KeepInTouch extends Plugin {
 		return fileUrl(adapter.getBasePath(), folder);
 	}
 
-	/** Rename a contact (its `name`, or else `title`, property) and set how often, or stop following with null. */
-	editContact(contact: Contact, name: string, days: number | null): Promise<void> {
+	/**
+	 * Rename a contact (the property its name comes from) and set how often:
+	 * null stops following, undefined leaves the frequency as it is.
+	 */
+	editContact(contact: Contact, name: string, days: number | null | undefined): Promise<void> {
+		const renamed = name.trim() !== "" && name.trim() !== contact.name;
 		return this.queue(() =>
 			this.changeContact(
 				contact,
 				(fm) => {
-					const key = nameProperty(fm);
-					if (name.trim() && name.trim() !== contact.name) fm[key] = name.trim();
-					setFrequency(fm, days, this.settings);
+					if (renamed) {
+						const key = nameProperty(fm);
+						if (key === null) throw new Error("its name property is not plain text");
+						fm[key] = name.trim();
+					}
+					if (days !== undefined) setFrequency(fm, days, this.settings);
 				},
-				(fm) => [nameProperty(fm)],
+				(fm) => {
+					const key = renamed ? nameProperty(fm) : null;
+					return key ? [key] : [];
+				},
 			),
 		);
 	}

@@ -408,9 +408,11 @@ export class EditContactModal extends Modal {
 				return;
 			}
 		}
+		// Unchanged stays untouched, so a written "2w" is not rewritten as 14.
+		const before = this.contact.ownFrequency ? this.contact.frequency : null;
 		this.saving = true;
 		try {
-			await this.plugin.editContact(this.contact, name, days);
+			await this.plugin.editContact(this.contact, name, days === before ? undefined : days);
 			new Notice(`Saved: ${name.trim()}.`);
 			this.close();
 		} catch (error) {
