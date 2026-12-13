@@ -148,7 +148,8 @@ export default class KeepInTouch extends Plugin {
 		const key = "keep-in-touch-reminded";
 		if (this.unloaded) return;
 		if (!asked) {
-			if (!this.settings.anniversaryReminder) return;
+			// Never a second pop-up on top of one that is open.
+			if (!this.settings.anniversaryReminder || activeDocument.querySelector(".kit-reminder")) return;
 			const snoozed: unknown = this.app.loadLocalStorage(SNOOZE_KEY);
 			if (typeof snoozed === "number" && dateKey(new Date(snoozed)) === today) {
 				// Snoozed today: wait until then, then show it once more.
@@ -173,7 +174,10 @@ export default class KeepInTouch extends Plugin {
 
 	/** Shows today's pop-up again after `minutes` (the same day only). */
 	snoozeAnniversaries(minutes: number): void {
-		this.app.saveLocalStorage(SNOOZE_KEY, Date.now() + minutes * 60_000);
+		// Never past midnight: a new day has its own pop-up.
+		const end = new Date();
+		end.setHours(23, 59, 0, 0);
+		this.app.saveLocalStorage(SNOOZE_KEY, Math.min(Date.now() + minutes * 60_000, end.getTime()));
 	}
 
 	onunload(): void {

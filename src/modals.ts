@@ -498,9 +498,9 @@ export class AnniversaryModal extends Modal {
 			}
 		}
 		const footer = this.contentEl.createDiv({ cls: "kit-modal-footer" });
-		const later = footer.createEl("button", { cls: "kit-snooze", text: "Snooze" });
+		const later = footer.createEl("button", { cls: "kit-snooze" });
 		setIcon(later.createSpan({ cls: "kit-snooze-icon", attr: { "aria-hidden": "true" } }), "alarm-clock");
-		later.prepend(later.lastElementChild as HTMLElement);
+		later.createSpan({ text: "Snooze" });
 		later.addEventListener("click", (event) => {
 			// The same click must not reach the document, or it closes the menu at once.
 			event.stopPropagation();
