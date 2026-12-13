@@ -141,6 +141,26 @@
 	font-weight: var(--font-semibold);
 }
 
+.kit-card-action {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	padding: var(--size-2-1) var(--size-4-2);
+	height: auto;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+}
+
+.kit-card-action svg {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.kit-when .setting-item-control {
+	gap: var(--size-4-2);
+}
+
 .kit-card p {
 	margin: 0;
 	color: var(--text-muted);

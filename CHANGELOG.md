@@ -4,14 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Changed
-
-- People cards: less text. Small labels for the last contact (opens its note) and how often, a small ✓ for *Contact had*; the Later button is gone from the card (the command stays). Hover a card for ⋯ (or right-click): Edit the name, how often and whether you keep in touch, log a contact or open the note.
-- Dashboard: the anniversary calendar and *Coming up* sit above *People*. In *Recent contacts* the name opens the person and the date opens the logged note; on a People card "Last contact …" opens that person's latest logged note.
-- People: orange only the day before and the day contact is due; red once overdue or never contacted. Ring and label follow the card colour.
-
 ### Added
 
+- Logging a contact asks the time as well as the day (default now); `{{time}}` is that time and the built-in note records it as `time`.
+- Template placeholders `{{noteQuote}}` (the note as quote lines, for a callout bubble) and `{{date:FORMAT}}` / `{{date:FORMAT|locale}}`. *Recent contacts* shows the first line of an Activity bubble.
+- People: **Add person** picks someone not followed yet and sets how often (also a command).
 - *Log contact* saves with Enter; Shift+Enter makes a new line in the note.
 - Paste a screenshot into the note of *Log contact*: the image, or the path Clop or Finder puts on the clipboard, is saved next to the interaction note and embedded below the note.
 - Dashboard with four tiles (contact now, this week, birthdays, followed), *Contact needed* with **Contact had** and **Later**, upcoming birthdays and recent contacts (#1).
@@ -28,3 +25,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - An anniversary pop-up once a day when Obsidian opens, and a command to show it (#9).
 - A template note for contact notes, with placeholders, for vaults with their own note conventions (#5).
 - *Coming up* and the tile include all anniversaries; recent contacts show faces with a channel badge (#3).
+
+### Changed
+
+- People cards: less text. Small labels for the last contact (opens its note) and how often, a small ✓ for *Contact had*; the Later button is gone from the card (the command stays). Hover a card for ⋯ (or right-click): Edit the name, how often and whether you keep in touch, log a contact or open the note.
+- Dashboard: the anniversary calendar and *Coming up* sit above *People*. In *Recent contacts* the name opens the person and the date opens the logged note; on a People card "Last contact …" opens that person's latest logged note.
+- People: orange only the day before and the day contact is due; red once overdue or never contacted. Ring and label follow the card colour.

@@ -374,8 +374,21 @@ export class Dashboard {
 	private people(root: HTMLElement, snapshot: Snapshot, today: string): void {
 		const people = peopleWall(snapshot.contacts);
 		const card = this.card(root, "People", "users");
+		if (this.plugin.settings.defaultFrequency <= 0) {
+			const add = card.querySelector(".kit-card-title")?.createEl("button", {
+				cls: "kit-card-action",
+				attr: { "aria-label": "Add a person to keep in touch with" },
+			});
+			if (add) {
+				setIcon(add.createSpan({ attr: { "aria-hidden": "true" } }), "user-plus");
+				add.createSpan({ text: "Add person" });
+				add.addEventListener("click", () => this.plugin.addPerson());
+			}
+		}
 		if (!people.length) {
-			card.createDiv({ cls: "kit-muted", text: "Set how often you want to be in touch with someone: open their note and run Set contact frequency." });
+			card.createDiv({ cls: "kit-muted", text: this.plugin.settings.defaultFrequency > 0
+				? "Nobody followed yet: add person notes to your contacts folder."
+				: "Nobody followed yet: use Add person to choose who you want to keep in touch with." });
 			return;
 		}
 		const legend = card.createDiv({ cls: "kit-legend kit-health-legend" });

@@ -593,6 +593,7 @@ export function yamlValue(value: string): string {
 /** The Markdown of an interaction note. `link` is the link to the contact as the vault writes links. */
 export function interactionNote(input: {
 	date: string;
+	time?: string;
 	channel: Channel;
 	link: string;
 	name: string;
@@ -606,10 +607,13 @@ export function interactionNote(input: {
 		"contact",
 		"channel",
 	]);
+	if (input.time) own.add("time");
 	for (const [key, value] of Object.entries(settings.extraProperties)) {
 		if (!own.has(key)) lines.push(`${key}: ${yamlValue(value)}`);
 	}
 	lines.push(`${settings.properties.interactionDate}: ${input.date}`);
+	// Quoted, so YAML never reads 14:05 as a number.
+	if (input.time) lines.push(`time: "${input.time}"`);
 	lines.push(`contact: ${JSON.stringify(input.link)}`);
 	lines.push(`channel: ${input.channel}`);
 	const body = input.note.trim();
@@ -619,7 +623,19 @@ export function interactionNote(input: {
 /** The first line of text after the title, for the recent list. */
 export function summaryOf(content: string): string {
 	const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
-	for (const line of body.split(/\r?\n/)) {
+	const lines = body.split(/\r?\n/);
+	const clip = (t: string) => (t.length > 120 ? `${t.slice(0, 119)}…` : t);
+	// A note written as Activity bubbles: the first line of the first message.
+	const bubble = lines.findIndex((line) => /^>\s*\[!activity-message\b/i.test(line));
+	if (bubble >= 0) {
+		for (const line of lines.slice(bubble + 1)) {
+			if (!line.startsWith(">")) break;
+			const t = line.replace(/^>\s?/, "").trim();
+			// Skip embeds, hidden lines and the footer (*09:30 · author · source*).
+			if (t && !t.startsWith("![[") && !t.startsWith("%%") && !/^\*(?:\d{1,2}:\d{2}|—)\s.*\*$/.test(t)) return clip(t);
+		}
+	}
+	for (const line of lines) {
 		const t = line.trim();
 		if (
 			t &&
@@ -884,20 +900,40 @@ export function progressOf(contact: Contact, today: string): number | null {
 
 // ---- Templates ----------------------------------------------------------------
 
-export const TEMPLATE_KEYS = ["date", "time", "title", "name", "contact", "contactPath", "channel", "channelLabel", "note", "folder", "folderUrl"] as const;
+export const TEMPLATE_KEYS = ["date", "time", "title", "name", "contact", "contactPath", "channel", "channelLabel", "note", "noteQuote", "folder", "folderUrl"] as const;
 export type TemplateValues = Record<(typeof TEMPLATE_KEYS)[number], string>;
 
+/** A day formatted for `{{date:FORMAT}}` or `{{date:FORMAT|locale}}`. */
+export type DateFormatter = (date: string, format: string, locale: string | null) => string;
+
+/** The text as quote lines (`> `), for a callout; empty lines stay `>`. */
+export function quoteLines(text: string): string {
+	return text
+		.split(/\r?\n/)
+		.map((line) => (line.trim() ? `> ${line}` : ">"))
+		.join("\n");
+}
+
 /** The text with every {{key}} replaced; unknown keys stay as they are. */
-export function fillTemplate(template: string, values: TemplateValues): string {
+export function fillTemplate(template: string, values: TemplateValues, formatDate?: DateFormatter): string {
 	const fill = (text: string, inYaml: boolean) =>
 		text
 			.split("\n")
 			.map((line) =>
-				line.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (match: string, key: string, at: number) => {
-					if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) return match;
-					const value = values[key as keyof TemplateValues];
-					return inYaml ? yamlInLine(value, line.slice(0, at)) : value;
-				}),
+				line.replace(
+					/\{\{\s*([A-Za-z]+)\s*(?::([^|}]+?)\s*(?:\|\s*([A-Za-z-]+)\s*)?)?\}\}/g,
+					(match: string, key: string, format: string | undefined, locale: string | undefined, at: number) => {
+						let value: string;
+						if (format !== undefined) {
+							if (key !== "date" || !formatDate) return match;
+							value = formatDate(values.date, format, locale ?? null);
+						} else {
+							if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) return match;
+							value = values[key as keyof TemplateValues];
+						}
+						return inYaml ? yamlInLine(value, line.slice(0, at)) : value;
+					},
+				),
 			)
 			.join("\n");
 	// In the properties a value is written so it stays one valid YAML value.
@@ -932,6 +968,11 @@ export function completeInteraction(fm: Frontmatter, input: { date: string; link
 	// The link must be a quoted wikilink, or Obsidian does not see it.
 	if (typeof fm.contact !== "string" || !fm.contact.includes("[[")) fm.contact = input.link;
 	if (!readChannel(fm.channel)) fm.channel = input.channel;
+}
+
+/** A time of day as HH:MM (00:00–23:59). */
+export function isClockTime(value: string): boolean {
+	return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
 /** HH:MM of a local time. */
