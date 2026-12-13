@@ -42,9 +42,9 @@ export const DASHBOARD_VIEW = "keep-in-touch-dashboard";
 export const SECTIONS = [
 	"tiles",
 	"due",
-	"people",
 	"calendar",
 	"birthdays",
+	"people",
 	"recent",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -397,6 +397,11 @@ export class Dashboard {
 			item.createSpan({ cls: ["kit-legend-dot", `kit-health-${health}`] });
 			item.createSpan({ text: label });
 		}
+		// The newest interaction note per person (interactions come newest first).
+		const latest = new Map<string, Interaction>();
+		for (const item of snapshot.interactions) {
+			if (item.contactPath && !latest.has(item.contactPath)) latest.set(item.contactPath, item);
+		}
 		const grid = card.createDiv({ cls: "kit-people" });
 		for (const contact of people) {
 			const due = dueOf(contact, today);
@@ -405,10 +410,22 @@ export class Dashboard {
 			this.ringFace(person, contact, health, today);
 			const body = person.createDiv({ cls: "kit-person-body" });
 			this.nameLink(body, contact);
-			body.createDiv({ cls: "kit-person-meta", text: this.lastContactText(contact, today) });
+			this.lastContactLine(body, contact, latest.get(contact.path), today);
 			body.createSpan({ cls: ["kit-pill", `kit-pill-${health}`], text: due.state === "snoozed" ? "Later" : dueText(due) });
 			this.contactButtons(person.createDiv({ cls: "kit-person-actions" }), contact);
 		}
+	}
+
+	/** "Last contact today · every week", where "today" opens the note it was logged in. */
+	private lastContactLine(parent: HTMLElement, contact: Contact, item: Interaction | undefined, today: string): void {
+		const meta = parent.createDiv({ cls: "kit-person-meta" });
+		if (!contact.lastContact || !item || item.date !== contact.lastContact) {
+			meta.setText(this.lastContactText(contact, today));
+			return;
+		}
+		meta.appendText("Last contact ");
+		this.noteLink(meta, item.path, relativeDays(daysBetween(today, contact.lastContact)), `Open the note of ${longDate(item.date)}`);
+		if (contact.frequency !== null) meta.appendText(` · ${describeFrequency(contact.frequency)}`);
 	}
 
 	private lastContactText(contact: Contact, today: string): string {
@@ -636,45 +653,46 @@ export class Dashboard {
 			);
 			const main = row.createDiv({ cls: "kit-row-main" });
 			const name = main.createDiv({ cls: "kit-row-name" });
-			const link = name.createEl("a", {
-				cls: "kit-link",
-				text: contact?.name ?? noteName(item.path),
-				href: "#",
-			});
-			link.addEventListener("click", (event) => {
-				event.preventDefault();
-				void this.open(item.path, event);
-			});
-			const meta = main.createDiv({
-				cls: "kit-row-meta",
-				text: this.interactionMeta(item, today),
-			});
-			void this.fillSummary(item, meta, today, generation);
+			this.noteLink(name, contact?.path ?? item.path, contact?.name ?? noteName(item.path));
+			const meta = main.createDiv({ cls: "kit-row-meta" });
+			this.noteLink(meta, item.path, `${longDate(item.date)} (${relativeDays(daysBetween(today, item.date))})`, "Open the logged note");
+			const rest = meta.createSpan({ text: this.interactionRest(item) });
+			void this.fillSummary(item, rest, generation);
 		}
 	}
 
-	private interactionMeta(item: Interaction, today: string): string {
-		const when = relativeDays(daysBetween(today, item.date));
-		const how = item.channel ? CHANNEL_INFO[item.channel].label : "";
-		return [`${longDate(item.date)} (${when})`, how]
-			.filter(Boolean)
-			.join(" · ");
+	/** What follows the date link: " · Chat". */
+	private interactionRest(item: Interaction): string {
+		return item.channel ? ` · ${CHANNEL_INFO[item.channel].label}` : "";
 	}
 
 	private async fillSummary(
 		item: Interaction,
-		meta: HTMLElement,
-		today: string,
+		rest: HTMLElement,
 		generation: number,
 	): Promise<void> {
 		const file = this.plugin.app.vault.getAbstractFileByPath(item.path);
 		if (!(file instanceof TFile)) return;
 		const summary = summaryOf(await this.plugin.app.vault.cachedRead(file));
 		if (summary && generation === this.generation)
-			meta.setText(`${this.interactionMeta(item, today)} · ${summary}`);
+			rest.setText(`${this.interactionRest(item)} · ${summary}`);
 	}
 
 	// ---- Links --------------------------------------------------------------
+
+	/** A link that opens a note (Cmd/Ctrl-click: in a new tab). */
+	private noteLink(parent: HTMLElement, path: string, text: string, label?: string): void {
+		const link = parent.createEl("a", {
+			cls: "kit-link",
+			text,
+			href: "#",
+			attr: label ? { title: label } : {},
+		});
+		link.addEventListener("click", (event) => {
+			event.preventDefault();
+			void this.open(path, event);
+		});
+	}
 
 	private nameLink(parent: HTMLElement, contact: Contact): void {
 		const name = parent.createDiv({ cls: "kit-row-name" });

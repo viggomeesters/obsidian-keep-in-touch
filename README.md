@@ -8,7 +8,7 @@ A personal relationship manager for Obsidian. See at a glance who you have not s
 
 ## What it does
 
-- **Dashboard.** Click the people icon in the ribbon (or run **Keep in Touch: Open dashboard**). Four tiles show how many people need contact now, who is due this week, anniversaries in the next 30 days and how many people you follow. Below: *Today*, *People*, the *Anniversaries* calendar, *Coming up* and *Recent contacts*.
+- **Dashboard.** Click the people icon in the ribbon (or run **Keep in Touch: Open dashboard**). Four tiles show how many people need contact now, who is due this week, anniversaries in the next 30 days and how many people you follow. Below: *Today*, the *Anniversaries* calendar, *Coming up*, *People* and *Recent contacts*. A name opens the person; a date opens the note the contact was logged in.
 - **Today.** A bar for each birthday or other anniversary of today, so you congratulate that day. Nothing when there is none.
 - **People.** Everyone you follow as a card, always in the same order (most frequent contact first): green when fine, orange on the day before and the day contact is due, red once overdue or never contacted.
 - **Anniversary pop-up.** On the day of a birthday or anniversary, Obsidian shows it when it opens, once a day, even without the dashboard open. Turn it off in the settings, or run **Show today's anniversaries**.
