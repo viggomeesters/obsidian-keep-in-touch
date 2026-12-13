@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Anniversary actions have deadlines: a gift a week before, a card three days before; the button turns orange, then red when overdue. Congratulate is a filled button, wide with its name on the day. A bell per anniversary turns its pop-up on the day on or off; the pop-up skips anniversaries already congratulated.
+
 ### Fixed
 
 - *Coming up*: the action buttons line up: each kind in its own column, also when one is turned off, whatever the day label.

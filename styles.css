@@ -977,3 +977,68 @@ a.kit-chip-link:focus-visible {
 	min-width: 8em;
 	text-align: center;
 }
+
+/* Gift and card have a deadline before the day: orange the day before it and on it, red once past. */
+.kit-act.is-soon {
+	color: rgb(var(--color-orange-rgb, 236, 117, 0));
+	border-color: rgba(var(--color-orange-rgb, 236, 117, 0), 0.7);
+	background-color: rgba(var(--color-orange-rgb, 236, 117, 0), 0.14);
+}
+
+.kit-act.is-late {
+	color: rgb(var(--color-red-rgb, 233, 49, 71));
+	border-color: rgba(var(--color-red-rgb, 233, 49, 71), 0.8);
+	background-color: rgba(var(--color-red-rgb, 233, 49, 71), 0.16);
+}
+
+/* Congratulate stands out: filled in the anniversary colour, and wide with its name on the day. */
+.kit-act.kit-act-congratulate:not(.is-done) {
+	color: var(--text-on-accent, #fff);
+	border-color: transparent;
+	background-color: rgb(var(--color-purple-rgb, 120, 82, 238));
+	box-shadow: 0 0 0 3px rgba(var(--color-purple-rgb, 120, 82, 238), 0.25);
+}
+
+.kit-act.kit-act-congratulate.is-late:not(.is-done) {
+	background-color: rgb(var(--color-red-rgb, 233, 49, 71));
+	box-shadow: 0 0 0 3px rgba(var(--color-red-rgb, 233, 49, 71), 0.25);
+}
+
+.kit-act.kit-act-congratulate:not(.is-done):hover {
+	color: var(--text-on-accent, #fff);
+	filter: brightness(1.1);
+}
+
+.kit-act.is-wide {
+	width: auto;
+	padding: 0 var(--size-4-3);
+	border-radius: var(--radius-l);
+	gap: var(--size-4-1);
+	font-weight: var(--font-semibold);
+	font-size: var(--font-ui-small);
+}
+
+.kit-act-icon {
+	display: inline-flex;
+}
+
+.kit-act-icon svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.kit-bell {
+	width: 24px;
+	height: 30px;
+	padding: 0;
+	color: var(--text-faint);
+}
+
+.kit-bell.is-on {
+	color: var(--text-muted);
+}
+
+.kit-bell svg {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}

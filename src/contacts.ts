@@ -1140,21 +1140,41 @@ export const ACTIONS = ["gift", "card", "congratulate"] as const;
 export type AnniversaryAction = (typeof ACTIONS)[number];
 
 /** Label, icon, the done property in the anniversary note, and the question in its pop-up. */
-export const ACTION_INFO: Record<AnniversaryAction, { label: string; done: string; icon: string; property: string; prompt: string }> = {
-	gift: { label: "Gift", done: "Gift sorted", icon: "gift", property: "gift", prompt: "What did you get? (optional)" },
-	card: { label: "Card", done: "Card sent", icon: "mail", property: "card", prompt: "What did you write? (optional)" },
-	congratulate: { label: "Congratulate", done: "Congratulated", icon: "party-popper", property: "congratulated", prompt: "How did it go? (optional)" },
+export const ACTION_INFO: Record<AnniversaryAction, { label: string; done: string; icon: string; property: string; prompt: string; lead: number }> = {
+	gift: { label: "Gift", done: "Gift sorted", icon: "gift", property: "gift", prompt: "What did you get? (optional)", lead: 7 },
+	card: { label: "Card", done: "Card sent", icon: "mail", property: "card", prompt: "What did you write? (optional)", lead: 3 },
+	congratulate: { label: "Congratulate", done: "Congratulated", icon: "party-popper", property: "congratulated", prompt: "How did it go? (optional)", lead: 0 },
 };
+
+/** The pop-up on the day, turned off per anniversary like an action. */
+export const REMINDER = "reminder";
+export type SkipItem = AnniversaryAction | typeof REMINDER;
+
+/** The day an action is due: a gift a week before, a card three days before, congratulating on the day. */
+export function actionDeadline(date: string, action: AnniversaryAction): string {
+	return addDays(date, -ACTION_INFO[action].lead);
+}
+
+/** Like People: orange on the day before the deadline and on it, red once past. */
+export function actionState(date: string, action: AnniversaryAction, today: string): "ok" | "soon" | "late" {
+	const left = daysBetween(today, actionDeadline(date, action));
+	return left < 0 ? "late" : left <= 1 ? "soon" : "ok";
+}
+
+/** Whether the pop-up on the day is on for this anniversary (on unless turned off). */
+export function reminderOn(contact: Contact, label: string): boolean {
+	return !contact.skip.some((entry) => sameSkip(entry, label, REMINDER));
+}
 
 /** How many days after an anniversary it stays in Coming up. */
 export const PAST_DAYS = 3;
 
 /** The skip entry for one action of one anniversary: "Birthday: gift". */
-export function skipKey(label: string, action: AnniversaryAction): string {
+export function skipKey(label: string, action: SkipItem): string {
 	return `${label}: ${action}`;
 }
 
-function sameSkip(entry: string, label: string, action: AnniversaryAction): boolean {
+function sameSkip(entry: string, label: string, action: SkipItem): boolean {
 	return entry.trim().toLowerCase().replace(/\s+/g, " ") === skipKey(label, action).toLowerCase().replace(/\s+/g, " ");
 }
 
@@ -1164,7 +1184,7 @@ export function actionsFor(contact: Contact, label: string): AnniversaryAction[]
 }
 
 /** The skip list with one action turned on or off; the other entries stay as written. */
-export function toggleSkip(skip: string[], label: string, action: AnniversaryAction, on: boolean): string[] {
+export function toggleSkip(skip: string[], label: string, action: SkipItem, on: boolean): string[] {
 	const rest = skip.filter((entry) => !sameSkip(entry, label, action));
 	return on ? rest : [...rest, skipKey(label, action)];
 }

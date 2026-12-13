@@ -58,6 +58,9 @@ import {
 	upcomingBirthdays,
 	yamlValue,
 	actionsFor,
+	actionDeadline,
+	actionState,
+	reminderOn,
 	toggleSkip,
 	readDone,
 	anniversaryName,
@@ -777,4 +780,22 @@ test("a list property is one flow line", () => {
 test("a date in the properties is no day heading", () => {
 	const out = appendEntry("---\ndate: 2026-12-15\n---\n# T\n", "2026-12-15", "- entry");
 	assert.equal(out, "---\ndate: 2026-12-15\n---\n# T\n\n2026-12-15\n\n- entry\n");
+});
+
+test("action deadlines and the reminder", () => {
+	const day = "2026-12-15";
+	assert.equal(actionDeadline(day, "gift"), "2026-12-08");
+	assert.equal(actionState(day, "gift", "2026-12-06"), "ok");
+	assert.equal(actionState(day, "gift", "2026-12-07"), "soon");
+	assert.equal(actionState(day, "gift", "2026-12-08"), "soon");
+	assert.equal(actionState(day, "gift", "2026-12-09"), "late");
+	assert.equal(actionState(day, "card", "2026-12-12"), "soon");
+	assert.equal(actionState(day, "card", "2026-12-13"), "late");
+	assert.equal(actionState(day, "congratulate", "2026-12-15"), "soon");
+	assert.equal(actionState(day, "congratulate", "2026-12-16"), "late");
+	const ann = contact({ skip: ["Birthday: reminder"] });
+	assert.equal(reminderOn(ann, "Birthday"), false);
+	assert.equal(reminderOn(ann, "Wedding"), true);
+	assert.deepEqual(actionsFor(ann, "Birthday"), ["gift", "card", "congratulate"]);
+	assert.deepEqual(toggleSkip(ann.skip, "Birthday", "reminder", true), []);
 });
