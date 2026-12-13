@@ -7,6 +7,8 @@ import {
 import {
 	cleanFolder,
 	DEFAULT_SETTINGS,
+	DEFAULT_ENTRY,
+	DEFAULT_ENTRY_DAY,
 	parseFrequency,
 	parseProperties,
 	propertyNameError,
@@ -23,6 +25,12 @@ const BIRTHDAY_DESC = "How many days ahead the birthdays section looks.";
 const EXTRA_DESC =
 	"One key: value per line, added to every contact note the plugin writes (the notes Contact had creates, not the person's own note). For vault rules, for example type: event. Leave empty if you do not need it.";
 
+const ANNIVERSARY_TEMPLATE_DESC =
+	"Path of a note to use for each anniversary note (gift, card, congratulate) instead of the built-in one. Placeholders: {{date}} (the anniversary), {{title}}, {{name}}, {{contact}}, {{contactPath}}, {{anniversary}}, {{years}}, {{folder}}, {{folderUrl}}.";
+const ENTRY_DAY_DESC =
+	"Added once per day before that day's entries; empty for none. Placeholders: {{date}}, {{date:D MMMM YYYY}}, {{date:D MMMM YYYY|nl}}.";
+const ENTRY_DESC =
+	"Added to the anniversary note for each action. Placeholders: {{date}}, {{time}}, {{action}}, {{note}}, {{noteQuote}}, {{name}}, {{contact}}, {{anniversary}}, {{channelLabel}}. A line holding only {{note}} or {{noteQuote}} is left out when you typed nothing.";
 const TEMPLATE_DESC =
 	"Path of a note to use for each contact note instead of the built-in one. Placeholders: {{date}}, {{time}}, {{title}}, {{name}}, {{contact}}, {{contactPath}}, {{channel}}, {{channelLabel}}, {{note}}, {{folder}}, {{folderUrl}}. Leave empty for the built-in note.";
 
@@ -57,6 +65,11 @@ const PROPERTY_ROWS: {
 		key: "photo",
 		name: "Photo",
 		desc: "A picture in the vault for the person's avatar, as a link ([[ann.jpg]]) or a path. Without one the avatar shows initials.",
+	},
+	{
+		key: "anniversarySkip",
+		name: "Anniversary actions off",
+		desc: "Set from an anniversary's menu: the actions that do not apply, as a list such as Birthday: card.",
 	},
 	{
 		key: "snooze",
@@ -135,6 +148,15 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 					},
 				],
 			},
+			{
+				type: "group",
+				heading: "Anniversary notes",
+				items: [
+					{ name: "Template", desc: ANNIVERSARY_TEMPLATE_DESC, render: (s) => this.anniversaryTemplateRow(s) },
+					{ name: "Day heading", desc: ENTRY_DAY_DESC, render: (s) => this.entryRow(s, "entryDay") },
+					{ name: "Entry", desc: ENTRY_DESC, render: (s) => this.entryRow(s, "entry") },
+				],
+			},
 		];
 	}
 
@@ -168,6 +190,38 @@ export class KeepInTouchSettingTab extends PluginSettingTab {
 			new Setting(el).setName("Extra properties").setDesc(EXTRA_DESC),
 		);
 		this.templateRow(new Setting(el).setName("Template").setDesc(TEMPLATE_DESC));
+		new Setting(el).setName("Anniversary notes").setHeading();
+		this.anniversaryTemplateRow(new Setting(el).setName("Template").setDesc(ANNIVERSARY_TEMPLATE_DESC));
+		this.entryRow(new Setting(el).setName("Day heading").setDesc(ENTRY_DAY_DESC), "entryDay");
+		this.entryRow(new Setting(el).setName("Entry").setDesc(ENTRY_DESC), "entry");
+	}
+
+	private anniversaryTemplateRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addText((text) =>
+			text
+				.setPlaceholder("Templates/Anniversary.md")
+				.setValue(settings.anniversaryTemplate)
+				.onChange(async (value) => {
+					settings.anniversaryTemplate = cleanFolder(value);
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+
+	private entryRow(s: Setting, key: "entryDay" | "entry"): void {
+		const settings = this.plugin.settings;
+		s.addTextArea((text) => {
+			text
+				.setPlaceholder(key === "entry" ? DEFAULT_ENTRY : DEFAULT_ENTRY_DAY)
+				.setValue(settings[key])
+				.onChange(async (value) => {
+					settings[key] = key === "entry" && !value.trim() ? DEFAULT_ENTRY : value;
+					await this.plugin.saveSettings();
+				});
+			text.inputEl.rows = key === "entry" ? 5 : 2;
+			text.inputEl.addClass("kit-entry-setting");
+		});
 	}
 
 	private reminderRow(s: Setting): void {

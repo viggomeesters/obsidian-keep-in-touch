@@ -43,9 +43,23 @@ import {
 	type Interaction,
 	type Settings,
 	type TemplateValues,
+	ACTION_INFO,
+	anniversaryName,
+	anniversaryNote,
+	anniversaryTitle,
+	appendEntry,
+	completeAnniversary,
+	markEmptyNoteLines,
+	occasionKey,
+	readDone,
+	toggleSkip,
+	actionsFor,
+	type AnniversaryAction,
+	type AnniversaryRecord,
+	type Occasion,
 } from "./contacts.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
-import { EditContactModal, AnniversaryModal, ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
+import { ActionModal, EditContactModal, AnniversaryModal, ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
 import { KeepInTouchSettingTab } from "./settings.ts";
 import { PartialSave, saveFailure } from "./errors.ts";
 
@@ -60,10 +74,14 @@ export interface Snapshot {
 	contacts: Contact[];
 	/** Newest first. */
 	interactions: Interaction[];
+	/** Anniversary notes by occasionKey. */
+	anniversaries: Map<string, AnniversaryRecord>;
 }
 
 export default class KeepInTouch extends Plugin {
 	private unloaded = false;
+	/** Anniversary notes made in this session, by occasionKey. */
+	private readonly madeAnniversaries = new Map<string, string>();
 	settings: Settings = normalizeSettings(undefined);
 
 	async onload(): Promise<void> {
@@ -194,9 +212,10 @@ export default class KeepInTouch extends Plugin {
 		const folder = this.folder();
 		const contactFiles: TFile[] = [];
 		const interactions: Interaction[] = [];
+		const anniversaries = new Map<string, AnniversaryRecord>();
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (!this.inFolder(file.path)) continue;
-			if (isContactPath(file.path, folder) && file.path !== this.templatePath()) {
+			if (isContactPath(file.path, folder) && file.path !== this.templatePath() && file.path !== this.templatePath(this.settings.anniversaryTemplate)) {
 				contactFiles.push(file);
 				continue;
 			}
@@ -207,6 +226,31 @@ export default class KeepInTouch extends Plugin {
 				readDate(fm.event_date) ??
 				readDate(fm.date);
 			if (!date) continue;
+			if (typeof fm.anniversary === "string" && fm.anniversary.trim()) {
+				// An anniversary note: a contact only once congratulated, on that day.
+				const record: AnniversaryRecord = {
+					path: file.path,
+					contactPath: this.linkedContact(file),
+					label: fm.anniversary.trim(),
+					date,
+					done: readDone(fm),
+				};
+				if (record.contactPath) {
+					const key = occasionKey(record.contactPath, record.label, date);
+					if (!anniversaries.has(key)) anniversaries.set(key, record);
+				}
+				const congratulated = record.done.congratulate;
+				if (congratulated) {
+					interactions.push({
+						path: file.path,
+						date: congratulated,
+						contactPath: record.contactPath,
+						channel: readChannel(fm.channel),
+						summary: "",
+					});
+				}
+				continue;
+			}
 			interactions.push({
 				path: file.path,
 				date,
@@ -233,7 +277,7 @@ export default class KeepInTouch extends Plugin {
 		interactions.sort(
 			(a, b) => b.date.localeCompare(a.date) || b.path.localeCompare(a.path),
 		);
-		return { contacts, interactions };
+		return { contacts, interactions, anniversaries };
 	}
 
 	/** A browser URL for the contact's photo, when it points to an image in the vault. */
@@ -465,11 +509,143 @@ export default class KeepInTouch extends Plugin {
 		return { data, name: path, ext };
 	}
 
+	// ---- Anniversary actions ----------------------------------------------------
+
+	openAction(occasion: Occasion, action: AnniversaryAction): void {
+		new ActionModal(this.app, this, occasion, action).open();
+	}
+
+	/**
+	 * Records one action for an anniversary: the anniversary note (made on first
+	 * use) gets an entry and the done date; congratulating also counts as contact.
+	 */
+	doAction(occasion: Occasion, action: AnniversaryAction, note: string, channel: Channel | null = null): Promise<string> {
+		return this.queue(async () => {
+			const contact = occasion.contact;
+			const file = this.contactFile(contact.path);
+			if (!file) throw new Error(`${contact.path} no longer exists.`);
+			const now = new Date();
+			const today = dateKey(now);
+			const time = clockTime(now);
+			const target = await this.anniversaryFile(occasion, file, time);
+			const link = `[[${this.app.metadataCache.fileToLinktext(file, target.path, true)}]]`;
+			const info = ACTION_INFO[action];
+			const text = note.trim();
+			const values: Record<string, string> = {
+				date: today,
+				time,
+				action: channel ? `${info.done} · ${CHANNEL_INFO[channel].label}` : info.done,
+				note: text,
+				noteQuote: text ? quoteLines(text) : "",
+				name: contact.name,
+				contact: link,
+				anniversary: occasion.label,
+				channel: channel ?? "",
+				channelLabel: channel ? CHANNEL_INFO[channel].label : "",
+			};
+			const day = this.settings.entryDay.trim() ? this.fillChecked(markEmptyNoteLines(this.settings.entryDay, !text), values) : "";
+			const entry = this.fillChecked(markEmptyNoteLines(this.settings.entry, !text), values);
+			await this.app.vault.process(target, (content) => {
+				const changes: Record<string, string | null> = { [info.property]: today };
+				if (channel) changes.channel = channel;
+				return setProperties(appendEntry(content, day, entry), changes);
+			});
+			if (action === "congratulate") {
+				try {
+					await this.changeContact(contact, (fm) => recordContact(fm, today, this.settings));
+				} catch (error) {
+					throw new PartialSave(target.path, error);
+				}
+			}
+			return target.path;
+		});
+	}
+
+	/** The anniversary's note, made from the template (or the built-in note) when there is none yet. */
+	private async anniversaryFile(occasion: Occasion, person: TFile, time: string): Promise<TFile> {
+		const contact = occasion.contact;
+		const key = occasionKey(contact.path, occasion.label, occasion.date);
+		// Made in this session (the metadata cache may not know it yet), else from the cache.
+		const existing = this.madeAnniversaries.get(key) ?? this.snapshot().anniversaries.get(key)?.path;
+		const found = existing ? this.app.vault.getAbstractFileByPath(existing) : null;
+		if (found instanceof TFile) return found;
+		const parent = interactionFolder(contact.path);
+		// The note under its own name is this anniversary's, also before the cache has read it.
+		const own = anniversaryName(occasion.date, occasion.label, contact.slug, () => false);
+		const ownFile = this.app.vault.getAbstractFileByPath(normalizePath(`${parent}/${own}/${own}.md`));
+		if (ownFile instanceof TFile) return ownFile;
+		const name = anniversaryName(occasion.date, occasion.label, contact.slug, (n) =>
+			this.app.vault.getAbstractFileByPath(normalizePath(`${parent}/${n}`)) !== null,
+		);
+		const folder = normalizePath(`${parent}/${name}`);
+		const path = normalizePath(`${folder}/${name}.md`);
+		const link = `[[${this.app.metadataCache.fileToLinktext(person, path, true)}]]`;
+		const template = await this.readTemplate(this.settings.anniversaryTemplate);
+		const content =
+			template === null
+				? anniversaryNote({ label: occasion.label, date: occasion.date, link, name: contact.name, settings: this.settings })
+				: this.fillChecked(template, {
+						date: occasion.date,
+						time,
+						title: anniversaryTitle(occasion.label, contact.name, occasion.date),
+						name: contact.name,
+						contact: link,
+						contactPath: contact.path.replace(/\.md$/, ""),
+						anniversary: occasion.label,
+						years: occasion.years === null ? "" : String(occasion.years),
+						// Shared with the contact template; empty here.
+						note: "",
+						noteQuote: "",
+						channel: "",
+						channelLabel: "",
+						folder,
+						folderUrl: this.folderUrl(folder),
+					});
+		await this.ensureFolder(folder);
+		const created = await this.app.vault.create(path, content);
+		this.madeAnniversaries.set(key, created.path);
+		if (template !== null) {
+			// The dashboard needs these, whatever the template holds.
+			await this.app.fileManager.processFrontMatter(created, (fm: Frontmatter) =>
+				completeAnniversary(fm, { label: occasion.label, date: occasion.date, link, settings: this.settings }),
+			);
+		}
+		return created;
+	}
+
+	/** Takes back the done mark of one action; the entry stays. */
+	async undoAction(record: AnniversaryRecord, action: AnniversaryAction): Promise<void> {
+		const file = this.contactFile(record.path);
+		if (!file) return;
+		await this.queue(() => this.app.vault.process(file, (content) => setProperties(content, { [ACTION_INFO[action].property]: null })));
+	}
+
+	/** Turns one action of one anniversary on or off (from the note as it is now); only that property line changes. */
+	toggleAction(contact: Contact, label: string, action: AnniversaryAction): Promise<void> {
+		const key = this.settings.properties.anniversarySkip;
+		return this.queue(() =>
+			this.changeContact(
+				contact,
+				(fm) => {
+					const value = fm[key];
+					const current = Array.isArray(value)
+						? value.filter((v): v is string => typeof v === "string")
+						: typeof value === "string" && value.trim()
+							? [value.trim()]
+							: [];
+					const on = actionsFor({ ...contact, skip: current }, label).includes(action);
+					fm[key] = toggleSkip(current, label, action, !on);
+				},
+				() => [key],
+			),
+		);
+	}
+
 	/** The filled template; throws before anything is written when its properties are not valid YAML. */
-	private fillChecked(template: string, values: TemplateValues): string {
+	private fillChecked(template: string, values: TemplateValues | Record<string, string>): string {
 		const text = fillTemplate(template, values, (date, format, locale) => {
 			// Day and time together, so HH:mm tokens show the chosen time.
-			const day = moment(`${date} ${values.time}`, "YYYY-MM-DD HH:mm");
+			const day = moment(`${date} ${(values as Record<string, string>).time ?? "00:00"}`, "YYYY-MM-DD HH:mm");
 			if (locale) day.locale(locale);
 			return day.format(format);
 		});
@@ -485,18 +661,16 @@ export default class KeepInTouch extends Plugin {
 	}
 
 	/** The template's path as stored, with .md. */
-	private templatePath(): string {
-		const path = this.settings.template;
+	private templatePath(path: string = this.settings.template): string {
 		return path ? normalizePath(/\.md$/i.test(path) ? path : `${path}.md`) : "";
 	}
 
 	/** The template note's text, or null for the built-in note (also when the file is missing, with a notice). */
-	private async readTemplate(): Promise<string | null> {
-		const path = this.settings.template;
+	private async readTemplate(path: string = this.settings.template): Promise<string | null> {
 		if (!path) return null;
 		const file = this.app.vault.getAbstractFileByPath(normalizePath(/\.md$/i.test(path) ? path : `${path}.md`));
 		if (file instanceof TFile) return this.app.vault.cachedRead(file);
-		new Notice(`Keep in touch: template "${path}" not found; used the built-in contact note.`);
+		new Notice(`Keep in touch: template "${path}" not found; used the built-in note.`);
 		return null;
 	}
 

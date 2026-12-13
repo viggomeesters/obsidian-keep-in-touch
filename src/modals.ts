@@ -21,6 +21,8 @@ import {
 	kindClass,
 	describeYears,
 	type Occasion,
+	ACTION_INFO,
+	type AnniversaryAction,
 	type Channel,
 	type Contact,
 } from "./contacts.ts";
@@ -28,6 +30,7 @@ import type KeepInTouch from "./main.ts";
 import type { PastedImage } from "./main.ts";
 import { clipboardImages } from "./images.ts";
 import { saveFailure } from "./errors.ts";
+import { longDate } from "./dashboard.ts";
 
 /** Pick a contact by name or alias. */
 export class ContactSuggest extends FuzzySuggestModal<Contact> {
@@ -467,7 +470,7 @@ export class AnniversaryModal extends Modal {
 			const done = row.createEl("button", { cls: "mod-cta", text: "Congratulated" });
 			done.addEventListener("click", () => {
 				this.close();
-				this.plugin.openLog(o.contact);
+				this.plugin.openAction(o, "congratulate");
 			});
 		}
 		const footer = this.contentEl.createDiv({ cls: "kit-modal-footer" });
@@ -480,5 +483,92 @@ export class AnniversaryModal extends Modal {
 
 	onClose(): void {
 		this.contentEl.empty();
+	}
+}
+
+/** One anniversary action (gift, card, congratulate): an optional note, and for congratulating how. */
+export class ActionModal extends Modal {
+	private channel: Channel | null = null;
+	private note = "";
+	private saving = false;
+
+	constructor(
+		app: App,
+		private readonly plugin: KeepInTouch,
+		private readonly occasion: Occasion,
+		private readonly action: AnniversaryAction,
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.modalEl.addClass("kit-modal");
+		const { contact, label, date } = this.occasion;
+		const info = ACTION_INFO[this.action];
+		this.setTitle(
+			this.action === "gift" ? `Gift for ${contact.name}` : this.action === "card" ? `Card for ${contact.name}` : `Congratulate ${contact.name}`,
+		);
+		const { contentEl } = this;
+		contentEl.createDiv({ cls: "kit-action-meta", text: `${label} · ${longDate(date)}` });
+		const congratulating = this.action === "congratulate";
+		if (congratulating) {
+			contentEl.createDiv({ cls: "kit-section", text: "How" });
+			const grid = contentEl.createDiv({ cls: "kit-choices" });
+			const buttons = new Map<Channel, HTMLButtonElement>();
+			for (const channel of CHANNELS) {
+				const c = CHANNEL_INFO[channel];
+				const button = grid.createEl("button", { cls: "kit-choice", attr: { "aria-pressed": "false" } });
+				setIcon(button.createSpan({ cls: "kit-choice-icon", attr: { "aria-hidden": "true" } }), c.icon);
+				button.createSpan({ text: c.label });
+				button.addEventListener("click", () => {
+					this.channel = channel;
+					for (const [k, b] of buttons) {
+						b.toggleClass("is-selected", k === channel);
+						b.setAttr("aria-pressed", String(k === channel));
+					}
+				});
+				buttons.set(channel, button);
+			}
+		}
+		const note = contentEl.createEl("textarea", {
+			cls: "kit-note",
+			attr: { placeholder: info.prompt, rows: "3" },
+		});
+		note.addEventListener("input", () => (this.note = note.value));
+		window.setTimeout(() => note.focus(), 0);
+		this.modalEl.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter" || event.shiftKey || event.altKey || event.repeat || event.isComposing) return;
+			if (Platform.isMobile && event.target === note) return;
+			if ((event.target as HTMLElement | null)?.tagName === "BUTTON") return;
+			event.preventDefault();
+			void this.save();
+		});
+		const footer = contentEl.createDiv({ cls: "kit-modal-footer" });
+		const save = footer.createEl("button", { cls: "mod-cta", text: info.done });
+		save.addEventListener("click", () => void this.save());
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+
+	private async save(): Promise<void> {
+		if (this.saving) return;
+		if (this.action === "congratulate" && !this.channel) {
+			new Notice("Choose how you congratulated.");
+			return;
+		}
+		this.saving = true;
+		const name = this.occasion.contact.name;
+		try {
+			await this.plugin.doAction(this.occasion, this.action, this.note, this.channel);
+			new Notice(`${ACTION_INFO[this.action].done}: ${name}`);
+			this.close();
+		} catch (error) {
+			console.error("Keep in touch: could not save the action", error);
+			new Notice(saveFailure(name, error));
+		} finally {
+			this.saving = false;
+		}
 	}
 }

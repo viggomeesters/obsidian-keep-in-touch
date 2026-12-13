@@ -101,6 +101,23 @@ In the properties, each value is written so the YAML stays valid (quoted where n
 
 Arrows move a month; *Today* jumps back. Anniversaries come from `birthday` and the `anniversaries` list on each person's note. A date without a year shows no age.
 
+### Gift, card, congratulate
+
+Each anniversary in *Coming up* (and in *Today*) has three buttons: **gift**, **card** and **congratulate**. A button opens a pop-up to note what you got, what you wrote or how you congratulated (with how: chat, call, in person or other); Enter saves. The button then stays green. Everything for one anniversary lands in one note next to the person, such as `People/ann/20261215-birthday-ann/20261215-birthday-ann.md`: an entry per action and the day it was done (`gift`, `card`, `congratulated`). Congratulating also counts as contact. A green button opens that note.
+
+Right-click an anniversary (or use ⋯) to choose which actions apply to it: for a colleague's birthday, turn off gift and card. That choice is kept on the person's note as `anniversary_skip: ["Birthday: gift", "Birthday: card"]` and holds for the next years; the same menu undoes a done action or opens the note. *Coming up* keeps an anniversary for 3 days after it passed.
+
+Under *Settings → Anniversary notes* you can set a template for the note and the shape of each entry, for example an Activity bubble:
+
+```text
+Day heading: > [!activity-day|{{date}}] {{date:D MMMM YYYY|nl}}
+Entry:       > [!activity-message|human] Me
+             > **{{action}}**
+             {{noteQuote}}
+             >
+             > *{{time}} · Me · Keep in touch*
+```
+
 ## In a note
 
 ````markdown

@@ -25,6 +25,8 @@ export interface PropertyNames {
 	anniversaries: string;
 	/** A picture in the vault: a link or a path. */
 	photo: string;
+	/** Anniversary actions turned off for a person: a list of "Label: action". */
+	anniversarySkip: string;
 }
 
 export interface Settings {
@@ -42,7 +44,16 @@ export interface Settings {
 	template: string;
 	/** Show a pop-up on the day of an anniversary, once per day on this device. */
 	anniversaryReminder: boolean;
+	/** Path of a note to fill for each anniversary note instead of the built-in one; empty for the built-in. */
+	anniversaryTemplate: string;
+	/** Written once per day before the entries of that day in an anniversary note. */
+	entryDay: string;
+	/** One entry in an anniversary note for each action done. */
+	entry: string;
 }
+
+export const DEFAULT_ENTRY_DAY = "### {{date:D MMMM YYYY}}";
+export const DEFAULT_ENTRY = "- {{time}} **{{action}}** {{note}}";
 
 export const DEFAULT_SETTINGS: Settings = {
 	folder: "People",
@@ -57,10 +68,14 @@ export const DEFAULT_SETTINGS: Settings = {
 		interactionDate: "date",
 		anniversaries: "anniversaries",
 		photo: "photo",
+		anniversarySkip: "anniversary_skip",
 	},
 	extraProperties: {},
 	template: "",
 	anniversaryReminder: true,
+	anniversaryTemplate: "",
+	entryDay: DEFAULT_ENTRY_DAY,
+	entry: DEFAULT_ENTRY,
 };
 
 const KEY = /^[A-Za-z0-9_-]+$/;
@@ -142,6 +157,9 @@ export function normalizeSettings(data: unknown): Settings {
 		extraProperties: extra,
 		template: typeof raw.template === "string" ? cleanFolder(raw.template) : "",
 		anniversaryReminder: raw.anniversaryReminder !== false,
+		anniversaryTemplate: typeof raw.anniversaryTemplate === "string" ? cleanFolder(raw.anniversaryTemplate) : "",
+		entryDay: typeof raw.entryDay === "string" ? raw.entryDay : DEFAULT_ENTRY_DAY,
+		entry: typeof raw.entry === "string" && raw.entry.trim() ? raw.entry : DEFAULT_ENTRY,
 	};
 }
 
@@ -358,6 +376,8 @@ export interface Contact {
 	anniversaries: Anniversary[];
 	/** The photo property as written: a link or path, resolved by the plugin. */
 	photo: string | null;
+	/** Anniversary actions turned off, as written: "Birthday: gift". */
+	skip: string[];
 }
 
 function text(value: unknown): string | null {
@@ -406,6 +426,7 @@ export function toContact(
 			...parseAnniversaries(fm[p.anniversaries]).filter((a) => !(birthday && a.label === BIRTHDAY)),
 		],
 		photo: photoOf(fm[p.photo]),
+		skip: list(fm[p.anniversarySkip]),
 	};
 }
 
@@ -831,14 +852,16 @@ export function occasionsInMonth(contacts: Contact[], month: string): Map<string
 	return out;
 }
 
-/** Anniversaries from today up to `days` ahead, soonest first. */
-export function upcomingOccasions(contacts: Contact[], today: string, days: number): (Occasion & { inDays: number })[] {
+/** Anniversaries from `past` days ago up to `days` ahead, soonest first (past ones have negative inDays). */
+export function upcomingOccasions(contacts: Contact[], today: string, days: number, past = 0): (Occasion & { inDays: number })[] {
 	const out: (Occasion & { inDays: number })[] = [];
+	const from = addDays(today, -past);
 	for (const contact of contacts) {
 		for (const a of contact.anniversaries) {
-			const next = nextBirthday(a, today);
+			const next = nextBirthday(a, from);
 			if (a.year !== null && Number(next.date.slice(0, 4)) < a.year) continue;
-			if (next.inDays <= days) out.push({ contact, label: a.label, date: next.date, years: next.age, inDays: next.inDays });
+			const inDays = next.inDays - past;
+			if (inDays <= days) out.push({ contact, label: a.label, date: next.date, years: next.age, inDays });
 		}
 	}
 	return out.sort((a, b) => a.inDays - b.inDays || a.contact.name.localeCompare(b.contact.name));
@@ -915,7 +938,8 @@ export function quoteLines(text: string): string {
 }
 
 /** The text with every {{key}} replaced; unknown keys stay as they are. */
-export function fillTemplate(template: string, values: TemplateValues, formatDate?: DateFormatter): string {
+export function fillTemplate(template: string, values: TemplateValues | Record<string, string>, formatDate?: DateFormatter): string {
+	const known = (key: string): key is string => Object.prototype.hasOwnProperty.call(values, key);
 	const fill = (text: string, inYaml: boolean) =>
 		text
 			.split("\n")
@@ -925,11 +949,11 @@ export function fillTemplate(template: string, values: TemplateValues, formatDat
 					(match: string, key: string, format: string | undefined, locale: string | undefined, at: number) => {
 						let value: string;
 						if (format !== undefined) {
-							if (key !== "date" || !formatDate) return match;
-							value = formatDate(values.date, format, locale ?? null);
+							if (key !== "date" || !formatDate || !known("date")) return match;
+							value = formatDate((values as Record<string, string>).date, format, locale ?? null);
 						} else {
-							if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) return match;
-							value = values[key as keyof TemplateValues];
+							if (!known(key)) return match;
+							value = (values as Record<string, string>)[key];
 						}
 						return inYaml ? yamlInLine(value, line.slice(0, at)) : value;
 					},
@@ -991,8 +1015,10 @@ export function fileUrl(base: string, folder: string): string {
 // ---- Minimal frontmatter edits ------------------------------------------------
 
 /** A property value as one YAML scalar, in the quote style of the value it replaces. */
-function scalar(value: string | number, previous: string | null): string {
+function scalar(value: string | number | string[], previous: string | null): string {
 	if (typeof value === "number") return String(value);
+	// A list as one flow sequence on the property's line.
+	if (Array.isArray(value)) return `[${value.map((v) => JSON.stringify(v)).join(", ")}]`;
 	const quote = previous?.trim()[0];
 	if (quote === "'") return `'${value.replace(/'/g, "''")}'`;
 	if (quote === '"') return JSON.stringify(value);
@@ -1009,14 +1035,16 @@ const CLOSE = /^(?:---|\.\.\.)[ \t]*$/;
  * that property's line (and any indented lines under it), null removes it, a
  * missing property is added before the closing ---. Every other byte stays.
  */
-export function setProperties(content: string, changes: Record<string, string | number | null>): string {
+export type PropertyValue = string | number | string[] | null;
+
+export function setProperties(content: string, changes: Record<string, PropertyValue>): string {
 	const bom = content.startsWith("\uFEFF") ? "\uFEFF" : "";
 	const text = content.slice(bom.length);
 	const eol = text.includes("\r\n") ? "\r\n" : "\n";
 	const lines = text.split(eol);
 	const end = OPEN.test(lines[0]) ? lines.findIndex((l, i) => i > 0 && CLOSE.test(l)) : -1;
 	if (end === -1) {
-		const added = Object.entries(changes).filter((e): e is [string, string | number] => e[1] !== null);
+		const added = Object.entries(changes).filter((e): e is [string, string | number | string[]] => e[1] !== null);
 		if (!added.length) return content;
 		return bom + ["---", ...added.map(([k, v]) => `${k}: ${scalar(v, null)}`), "---", ""].join(eol) + text;
 	}
@@ -1057,14 +1085,21 @@ export function ownChanges(
 	after: Frontmatter,
 	settings: Settings,
 	extra: string[] = [],
-): Record<string, string | number | null> {
+): Record<string, PropertyValue> {
 	const p = settings.properties;
-	const out: Record<string, string | number | null> = {};
+	const out: Record<string, PropertyValue> = {};
 	for (const key of [p.lastContact, p.frequency, p.snooze, ...extra]) {
 		const a = before[key];
 		const b = after[key];
 		if (JSON.stringify(a) === JSON.stringify(b)) continue;
-		out[key] = b === undefined || b === null ? null : typeof b === "number" || typeof b === "string" ? b : JSON.stringify(b);
+		out[key] =
+			b === undefined || b === null || (Array.isArray(b) && b.length === 0)
+				? null
+				: typeof b === "number" || typeof b === "string"
+					? b
+					: Array.isArray(b) && b.every((v) => typeof v === "string")
+						? b
+						: JSON.stringify(b);
 	}
 	return out;
 }
@@ -1089,12 +1124,130 @@ export function healthOf(due: Due): Health {
 	return "ok";
 }
 
-/** Today's anniversaries that still need congratulating (no contact logged with that person today). */
-export function todaysOccasions(contacts: Contact[], today: string): Occasion[] {
-	return (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? []).filter((o) => o.contact.lastContact !== today);
+/** Today's anniversaries that still need congratulating (no contact logged with that person today), or all of them. */
+export function todaysOccasions(contacts: Contact[], today: string, all = false): Occasion[] {
+	return (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? []).filter((o) => all || o.contact.lastContact !== today);
 }
 
 /** The CSS class for an anniversary's kind: birthdays one colour, other labels one of five. */
 export function kindClass(label: string): string {
 	return label === BIRTHDAY ? "kit-kind-birthday" : `kit-kind-${colourIndex(label, 5)}`;
+}
+
+// ---- Anniversary actions -----------------------------------------------------
+
+export const ACTIONS = ["gift", "card", "congratulate"] as const;
+export type AnniversaryAction = (typeof ACTIONS)[number];
+
+/** Label, icon, the done property in the anniversary note, and the question in its pop-up. */
+export const ACTION_INFO: Record<AnniversaryAction, { label: string; done: string; icon: string; property: string; prompt: string }> = {
+	gift: { label: "Gift", done: "Gift sorted", icon: "gift", property: "gift", prompt: "What did you get? (optional)" },
+	card: { label: "Card", done: "Card sent", icon: "mail", property: "card", prompt: "What did you write? (optional)" },
+	congratulate: { label: "Congratulate", done: "Congratulated", icon: "party-popper", property: "congratulated", prompt: "How did it go? (optional)" },
+};
+
+/** How many days after an anniversary it stays in Coming up. */
+export const PAST_DAYS = 3;
+
+/** The skip entry for one action of one anniversary: "Birthday: gift". */
+export function skipKey(label: string, action: AnniversaryAction): string {
+	return `${label}: ${action}`;
+}
+
+function sameSkip(entry: string, label: string, action: AnniversaryAction): boolean {
+	return entry.trim().toLowerCase().replace(/\s+/g, " ") === skipKey(label, action).toLowerCase().replace(/\s+/g, " ");
+}
+
+/** The actions that apply to one anniversary of a contact, in the fixed order. */
+export function actionsFor(contact: Contact, label: string): AnniversaryAction[] {
+	return ACTIONS.filter((a) => !contact.skip.some((entry) => sameSkip(entry, label, a)));
+}
+
+/** The skip list with one action turned on or off; the other entries stay as written. */
+export function toggleSkip(skip: string[], label: string, action: AnniversaryAction, on: boolean): string[] {
+	const rest = skip.filter((entry) => !sameSkip(entry, label, action));
+	return on ? rest : [...rest, skipKey(label, action)];
+}
+
+/** One anniversary note: which actions are done, and when. */
+export interface AnniversaryRecord {
+	path: string;
+	contactPath: string | null;
+	label: string;
+	/** The day of the anniversary, YYYY-MM-DD. */
+	date: string;
+	done: Partial<Record<AnniversaryAction, string>>;
+}
+
+/** The key that ties an occasion to its note. */
+export function occasionKey(contactPath: string, label: string, date: string): string {
+	return `${contactPath}|${label.trim().toLowerCase()}|${date}`;
+}
+
+/** The done dates written in an anniversary note's properties. */
+export function readDone(fm: Frontmatter): Partial<Record<AnniversaryAction, string>> {
+	const out: Partial<Record<AnniversaryAction, string>> = {};
+	for (const action of ACTIONS) {
+		const value = fm[ACTION_INFO[action].property];
+		const date = readDate(value) ?? (value === true ? "" : null);
+		if (date !== null) out[action] = date;
+	}
+	return out;
+}
+
+/** The package name of an anniversary note: `20261215-birthday-ann`, with `-2` … when taken by something else. */
+export function anniversaryName(date: string, label: string, contactSlug: string, taken: (name: string) => boolean): string {
+	const base = `${date.replace(/-/g, "")}-${slugify(label)}-${slugify(contactSlug)}`;
+	if (!taken(base)) return base;
+	for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/** The title of an anniversary note: "Birthday Ann de Vries 2026". */
+export function anniversaryTitle(label: string, name: string, date: string): string {
+	return `${label} ${name} ${date.slice(0, 4)}`;
+}
+
+/** The built-in anniversary note. */
+export function anniversaryNote(input: { label: string; date: string; link: string; name: string; settings: Settings }): string {
+	const { settings } = input;
+	const own = new Set([settings.properties.interactionDate, "contact", "anniversary"]);
+	const lines: string[] = [];
+	for (const [key, value] of Object.entries(settings.extraProperties)) {
+		if (!own.has(key)) lines.push(`${key}: ${yamlValue(value)}`);
+	}
+	lines.push(`${settings.properties.interactionDate}: ${input.date}`);
+	lines.push(`contact: ${JSON.stringify(input.link)}`);
+	lines.push(`anniversary: ${yamlValue(input.label)}`);
+	return `---\n${lines.join("\n")}\n---\n\n# ${anniversaryTitle(input.label, input.name, input.date)}\n`;
+}
+
+/** Sets what an anniversary note needs, whatever its template holds. */
+export function completeAnniversary(fm: Frontmatter, input: { label: string; date: string; link: string; settings: Settings }): void {
+	const { settings } = input;
+	for (const [key, value] of Object.entries(settings.extraProperties)) if (!(key in fm)) fm[key] = value;
+	if (!readDate(fm[settings.properties.interactionDate])) fm[settings.properties.interactionDate] = input.date;
+	if (typeof fm.contact !== "string" || !fm.contact.includes("[[")) fm.contact = input.link;
+	fm.anniversary = input.label;
+}
+
+/**
+ * The note with an entry added at the end (an Activity section belongs last): the day block first when the note
+ * does not hold it yet, each block after a blank line. A line that was only a
+ * placeholder and came out empty is dropped, so a callout stays one callout.
+ */
+export function appendEntry(content: string, day: string, entry: string): string {
+	const clean = (block: string) => block.split("\n").filter((line) => line !== "\u0000").join("\n").replace(/\s+$/, "");
+	const blocks: string[] = [];
+	const dayBlock = clean(day);
+	// Only the text after the properties counts: a date there is no day heading.
+	const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+	if (dayBlock && !body.includes(dayBlock)) blocks.push(dayBlock);
+	blocks.push(clean(entry));
+	return `${content.replace(/\s+$/, "")}\n\n${blocks.join("\n\n")}\n`;
+}
+
+/** Template lines that are only `{{note}}` or `{{noteQuote}}` are marked, so appendEntry can drop them when empty. */
+export function markEmptyNoteLines(template: string, noteEmpty: boolean): string {
+	if (!noteEmpty) return template;
+	return template.split("\n").map((line) => (/^\s*\{\{\s*note(?:Quote)?\s*\}\}\s*$/.test(line) ? "\u0000" : line)).join("\n");
 }

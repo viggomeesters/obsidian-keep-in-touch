@@ -57,6 +57,15 @@ import {
 	toContact,
 	upcomingBirthdays,
 	yamlValue,
+	actionsFor,
+	toggleSkip,
+	readDone,
+	anniversaryName,
+	occasionKey,
+	anniversaryNote,
+	completeAnniversary,
+	appendEntry,
+	markEmptyNoteLines,
 	type Contact,
 	type Frontmatter,
 } from "../src/contacts.ts";
@@ -77,6 +86,7 @@ function contact(over: Partial<Contact>): Contact {
 		snoozedUntil: null,
 		anniversaries: [],
 		photo: null,
+		skip: [],
 		...over,
 	};
 }
@@ -717,4 +727,54 @@ test("the summary of a bubble note is its first message line", () => {
 	assert.equal(summaryOf(note), "Talked about the move");
 	assert.equal(summaryOf("> [!activity-message|human] V\n> **Moved** house\n>\n> *09:30 · V · K*\n"), "**Moved** house");
 	assert.equal(summaryOf("# T\n\n> [!activity-message|human] V\n> *09:30 · V · K*\n\nPlain"), "Plain");
+});
+
+test("anniversary actions", () => {
+	const ann = contact({ skip: ["birthday:  card", "Wedding: gift"] });
+	assert.deepEqual(actionsFor(ann, "Birthday"), ["gift", "congratulate"]);
+	assert.deepEqual(actionsFor(ann, "Wedding"), ["card", "congratulate"]);
+	assert.deepEqual(toggleSkip(ann.skip, "Birthday", "card", true), ["Wedding: gift"]);
+	assert.deepEqual(toggleSkip([], "Birthday", "gift", false), ["Birthday: gift"]);
+	assert.deepEqual(readDone({ gift: "2026-12-13", card: null, congratulated: "x" }), { gift: "2026-12-13" });
+	assert.equal(anniversaryName("2026-12-15", "Birthday", "Mark", () => false), "20261215-birthday-mark");
+	assert.equal(anniversaryName("2026-12-15", "Birthday", "mark", (n) => n === "20261215-birthday-mark"), "20261215-birthday-mark-2");
+	assert.equal(occasionKey("p/a.md", " Birthday ", "2026-12-15"), "p/a.md|birthday|2026-12-15");
+	const note = anniversaryNote({ label: "Birthday", date: "2026-12-15", link: "[[mark]]", name: "Mark", settings: S });
+	assert.equal(note, '---\ndate: 2026-12-15\ncontact: "[[mark]]"\nanniversary: Birthday\n---\n\n# Birthday Mark 2026\n');
+	const fm: Frontmatter = { contact: "[[mark]]" };
+	completeAnniversary(fm, { label: "Birthday", date: "2026-12-15", link: "[[x]]", settings: S });
+	assert.deepEqual({ ...fm }, { contact: "[[mark]]", date: "2026-12-15", anniversary: "Birthday" });
+});
+
+test("anniversary entries", () => {
+	const day = "> [!activity-day|2026-12-13] 13 december 2026";
+	const entry = (q: string) => markEmptyNoteLines(`> [!activity-message|human] V\n> **Gift sorted**\n${q}\n>\n> *09:30 · V · K*`, q === "");
+	const one = appendEntry("# T\n\n## Activity\n", day, entry("> a book").replace("{{noteQuote}}", ""));
+	assert.equal(one, `# T\n\n## Activity\n\n${day}\n\n> [!activity-message|human] V\n> **Gift sorted**\n> a book\n>\n> *09:30 · V · K*\n`);
+	// The same day once; an empty note drops its line instead of breaking the callout.
+	const marked = markEmptyNoteLines("> **Card sent**\n{{noteQuote}}\n> *x*", true);
+	const two = appendEntry(one, day, marked);
+	assert.equal(two.split(day).length, 2);
+	assert.ok(two.endsWith("> *09:30 · V · K*\n\n> **Card sent**\n> *x*\n"));
+	assert.equal(markEmptyNoteLines("{{note}}", false), "{{note}}");
+});
+
+test("coming up keeps the last days", () => {
+	const mark = contact({ anniversaries: [{ label: "Birthday", month: 12, day: 15, year: 1991 }] });
+	const rows = upcomingOccasions([mark], "2026-12-18", 30, 3);
+	assert.equal(rows.length, 1);
+	assert.equal(rows[0].inDays, -3);
+	assert.equal(rows[0].years, 35);
+	assert.equal(upcomingOccasions([mark], "2026-12-19", 30, 3).length, 0);
+	assert.equal(upcomingOccasions([mark], "2026-12-13", 30, 3)[0].inDays, 2);
+});
+
+test("a list property is one flow line", () => {
+	assert.equal(setProperties("---\na: 1\nanniversary_skip:\n  - Birthday: card\nb: 2\n---\n", { anniversary_skip: ["Birthday: card", "Wedding: gift"] }), '---\na: 1\nanniversary_skip: ["Birthday: card", "Wedding: gift"]\nb: 2\n---\n');
+	assert.deepEqual(ownChanges({ anniversary_skip: ["x"] }, { anniversary_skip: [] }, S, ["anniversary_skip"]), { anniversary_skip: null });
+});
+
+test("a date in the properties is no day heading", () => {
+	const out = appendEntry("---\ndate: 2026-12-15\n---\n# T\n", "2026-12-15", "- entry");
+	assert.equal(out, "---\ndate: 2026-12-15\n---\n# T\n\n2026-12-15\n\n- entry\n");
 });
