@@ -230,6 +230,29 @@ export function parseFrequency(value: unknown): number | null {
 	return days >= 1 && days <= MAX_DAYS ? days : null;
 }
 
+/** The property that holds a contact's display name: `name` when set, else `title`. */
+export function nameProperty(fm: Frontmatter): "name" | "title" {
+	return text(fm.name) !== null ? "name" : "title";
+}
+
+/** A short number of days for a label: "today", "9d", "6w", "3mo", "2y". */
+export function shortDays(days: number): string {
+	const n = Math.abs(days);
+	if (n === 0) return "today";
+	if (n < 28) return `${n}d`;
+	if (n < 60) return `${Math.round(n / 7)}w`;
+	if (n < 365) return `${Math.round(n / 30)}mo`;
+	return `${Math.round(n / 365)}y`;
+}
+
+/** A frequency as a short label: "1w", "2w", "1mo", "3mo", "1y", "45d". */
+export function shortFrequency(days: number): string {
+	if (days % 365 === 0) return `${days / 365}y`;
+	if (days % 30 === 0) return `${days / 30}mo`;
+	if (days % 7 === 0) return `${days / 7}w`;
+	return `${days}d`;
+}
+
 /** "every 2 weeks", "every month", "every 45 days". */
 export function describeFrequency(days: number): string {
 	if (days % 365 === 0)
@@ -982,10 +1005,15 @@ export function setProperties(content: string, changes: Record<string, string | 
 }
 
 /** The plugin's own properties whose value differs between two readings of a note's properties. */
-export function ownChanges(before: Frontmatter, after: Frontmatter, settings: Settings): Record<string, string | number | null> {
+export function ownChanges(
+	before: Frontmatter,
+	after: Frontmatter,
+	settings: Settings,
+	extra: string[] = [],
+): Record<string, string | number | null> {
 	const p = settings.properties;
 	const out: Record<string, string | number | null> = {};
-	for (const key of [p.lastContact, p.frequency, p.snooze]) {
+	for (const key of [p.lastContact, p.frequency, p.snooze, ...extra]) {
 		const a = before[key];
 		const b = after[key];
 		if (JSON.stringify(a) === JSON.stringify(b)) continue;

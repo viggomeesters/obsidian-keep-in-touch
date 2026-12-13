@@ -10,12 +10,12 @@ A personal relationship manager for Obsidian. See at a glance who you have not s
 
 - **Dashboard.** Click the people icon in the ribbon (or run **Keep in Touch: Open dashboard**). Four tiles show how many people need contact now, who is due this week, anniversaries in the next 30 days and how many people you follow. Below: *Today*, the *Anniversaries* calendar, *Coming up*, *People* and *Recent contacts*. A name opens the person; a date opens the note the contact was logged in.
 - **Today.** A bar for each birthday or other anniversary of today, so you congratulate that day. Nothing when there is none.
-- **People.** Everyone you follow as a card, always in the same order (most frequent contact first): green when fine, orange on the day before and the day contact is due, red once overdue or never contacted.
+- **People.** Everyone you follow as a card, always in the same order (most frequent contact first), with small labels for the last contact (click it to open that note) and how often. Hover a card for ⋯ to edit the name, how often or whether you keep in touch. Colours: green when fine, orange on the day before and the day contact is due, red once overdue or never contacted.
 - **Anniversary pop-up.** On the day of a birthday or anniversary, Obsidian shows it when it opens, once a day, even without the dashboard open. Turn it off in the settings, or run **Show today's anniversaries**.
 - **Faces and rings.** Each person gets an avatar: their photo, or initials in their own colour. A ring around it fills as the next contact comes closer, turns orange the day before and on the day contact is due, and red once you are overdue; dashed when you have no contact on record.
 - **Anniversary calendar.** A month view of birthdays and your own yearly dates (a wedding, the day you met, a pet's adoption), one colour per kind. Click a day to see who and how many years.
 - **Contact had.** One click on a person opens a small window: choose Chat, Call, In person or Other, the day (today by default) and an optional note. Saving creates one note for that contact and moves the person's last contact forward.
-- **Later.** The alarm button puts someone on hold for a week (configurable): grey on the People wall and not counted as needing contact, without pretending you were in touch.
+- **Later.** The command **Remind me later about this contact** puts someone on hold for a week (configurable): grey on the People wall and not counted as needing contact, without pretending you were in touch.
 - **How often.** Set a frequency per person: every week, every month, every 3 months, a year or any number of days.
 - **In any note.** A `keep-in-touch` code block shows the dashboard, or only the sections you pick.
 - **Your notes, your structure.** It reads the people already in your vault. Rename the properties it uses to match your own.

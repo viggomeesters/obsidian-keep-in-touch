@@ -17,6 +17,7 @@ import {
 	interactionFolder,
 	interactionName,
 	interactionNote,
+	nameProperty,
 	isContactPath,
 	normalizeSettings,
 	parseUri,
@@ -42,7 +43,7 @@ import {
 	type TemplateValues,
 } from "./contacts.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
-import { AnniversaryModal, ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
+import { EditContactModal, AnniversaryModal, ContactSuggest, FrequencyModal, LogModal } from "./modals.ts";
 import { KeepInTouchSettingTab } from "./settings.ts";
 import { PartialSave, saveFailure } from "./errors.ts";
 
@@ -285,6 +286,10 @@ export default class KeepInTouch extends Plugin {
 		new ContactSuggest(this.app, contacts, then).open();
 	}
 
+	openEdit(contact: Contact): void {
+		new EditContactModal(this.app, this, contact).open();
+	}
+
 	openLog(contact: Contact): void {
 		new LogModal(this.app, this, contact).open();
 	}
@@ -305,6 +310,7 @@ export default class KeepInTouch extends Plugin {
 	private async changeContact(
 		contact: Contact,
 		change: (fm: Frontmatter) => void,
+		extra: (fm: Frontmatter) => string[] = () => [],
 	): Promise<void> {
 		const file = this.contactFile(contact.path);
 		if (!file) throw new Error(`${contact.path} no longer exists.`);
@@ -315,7 +321,7 @@ export default class KeepInTouch extends Plugin {
 			const before: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
 			const after: Frontmatter = { ...before };
 			change(after);
-			const edits = ownChanges(before, after, this.settings);
+			const edits = ownChanges(before, after, this.settings, extra(before));
 			return Object.keys(edits).length ? setProperties(content, edits) : content;
 		});
 	}
@@ -468,6 +474,21 @@ export default class KeepInTouch extends Plugin {
 		const adapter = this.app.vault.adapter;
 		if (!(adapter instanceof FileSystemAdapter)) return "";
 		return fileUrl(adapter.getBasePath(), folder);
+	}
+
+	/** Rename a contact (its `name`, or else `title`, property) and set how often, or stop following with null. */
+	editContact(contact: Contact, name: string, days: number | null): Promise<void> {
+		return this.queue(() =>
+			this.changeContact(
+				contact,
+				(fm) => {
+					const key = nameProperty(fm);
+					if (name.trim() && name.trim() !== contact.name) fm[key] = name.trim();
+					setFrequency(fm, days, this.settings);
+				},
+				(fm) => [nameProperty(fm)],
+			),
+		);
 	}
 
 	setContactFrequency(contact: Contact, days: number | null): Promise<void> {

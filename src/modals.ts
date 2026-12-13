@@ -315,6 +315,113 @@ export class FrequencyModal extends Modal {
 	}
 }
 
+/** Edit a person: name, how often, and whether they are followed at all. */
+export class EditContactModal extends Modal {
+	private saving = false;
+
+	constructor(
+		app: App,
+		private readonly plugin: KeepInTouch,
+		private readonly contact: Contact,
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.modalEl.addClass("kit-modal");
+		this.setTitle(`Edit ${this.contact.name}`);
+		const { contentEl } = this;
+		const fallback = this.plugin.settings.defaultFrequency;
+		let name = this.contact.name;
+		let following = this.contact.ownFrequency || !fallback ? this.contact.frequency !== null : true;
+		let often = this.contact.ownFrequency && this.contact.frequency !== null ? String(this.contact.frequency) : "";
+
+		new Setting(contentEl).setName("Name").addText((text) =>
+			text.setValue(name).onChange((value) => (name = value)),
+		);
+		const follow = new Setting(contentEl)
+			.setName("Keep in touch")
+			.setDesc(
+				fallback
+					? `Everyone is followed with the default (${describeFrequency(fallback)}); set it to 0 in the settings to choose per person.`
+					: "Off: the person leaves the People wall and their frequency is removed.",
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(following)
+					.setDisabled(Boolean(fallback))
+					.onChange((value) => {
+						following = value;
+						frequency.settingEl.toggle(value);
+					}),
+			);
+		follow.settingEl.addClass("kit-edit-follow");
+		const frequency = new Setting(contentEl)
+			.setName("How often")
+			.setDesc("Days, or for example 1w, 2w, 1m, 3m, 1y.")
+			.addDropdown((dropdown) => {
+				dropdown.addOption("", "Other…");
+				for (const choice of FREQUENCY_CHOICES) dropdown.addOption(String(choice.days), choice.label);
+				dropdown.setValue(FREQUENCY_CHOICES.some((c) => String(c.days) === often) ? often : "");
+				dropdown.onChange((value) => {
+					if (value) {
+						often = value;
+						custom.setValue(value);
+					}
+				});
+			});
+		let custom: { setValue(value: string): unknown };
+		frequency.addText((text) => {
+			custom = text;
+			text.setPlaceholder("45").setValue(often).onChange((value) => (often = value));
+			text.inputEl.addClass("kit-edit-days");
+		});
+		frequency.settingEl.toggle(following);
+
+		const footer = contentEl.createDiv({ cls: "kit-modal-footer" });
+		const save = footer.createEl("button", { cls: "mod-cta", text: "Save" });
+		save.addEventListener("click", () => void this.save(name, following, often));
+		this.modalEl.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.repeat) return;
+			if ((event.target as HTMLElement | null)?.tagName === "BUTTON") return;
+			event.preventDefault();
+			void this.save(name, following, often);
+		});
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+
+	private async save(name: string, following: boolean, often: string): Promise<void> {
+		if (this.saving) return;
+		if (!name.trim()) {
+			new Notice("Enter a name.");
+			return;
+		}
+		const fallback = this.plugin.settings.defaultFrequency;
+		let days: number | null = null;
+		if (following && (often.trim() || !fallback)) {
+			days = parseFrequency(often);
+			if (days === null) {
+				new Notice("Enter how often: a number of days, or for example 2w or 3m.");
+				return;
+			}
+		}
+		this.saving = true;
+		try {
+			await this.plugin.editContact(this.contact, name, days);
+			new Notice(`Saved: ${name.trim()}.`);
+			this.close();
+		} catch (error) {
+			console.error("Keep in touch: could not edit", error);
+			new Notice(`Keep in touch: could not update ${this.contact.name}. Nothing was changed.`);
+		} finally {
+			this.saving = false;
+		}
+	}
+}
+
 /** Today's birthdays and other anniversaries, shown once a day. */
 export class AnniversaryModal extends Modal {
 	constructor(
