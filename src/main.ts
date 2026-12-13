@@ -53,6 +53,7 @@ import {
 	occasionKey,
 	readDone,
 	toggleSkip,
+	actionsFor,
 	type AnniversaryAction,
 	type AnniversaryRecord,
 	type Occasion,
@@ -79,6 +80,8 @@ export interface Snapshot {
 
 export default class KeepInTouch extends Plugin {
 	private unloaded = false;
+	/** Anniversary notes made in this session, by occasionKey. */
+	private readonly madeAnniversaries = new Map<string, string>();
 	settings: Settings = normalizeSettings(undefined);
 
 	async onload(): Promise<void> {
@@ -561,10 +564,16 @@ export default class KeepInTouch extends Plugin {
 	/** The anniversary's note, made from the template (or the built-in note) when there is none yet. */
 	private async anniversaryFile(occasion: Occasion, person: TFile, time: string): Promise<TFile> {
 		const contact = occasion.contact;
-		const existing = this.snapshot().anniversaries.get(occasionKey(contact.path, occasion.label, occasion.date));
-		const found = existing ? this.app.vault.getAbstractFileByPath(existing.path) : null;
+		const key = occasionKey(contact.path, occasion.label, occasion.date);
+		// Made in this session (the metadata cache may not know it yet), else from the cache.
+		const existing = this.madeAnniversaries.get(key) ?? this.snapshot().anniversaries.get(key)?.path;
+		const found = existing ? this.app.vault.getAbstractFileByPath(existing) : null;
 		if (found instanceof TFile) return found;
 		const parent = interactionFolder(contact.path);
+		// The note under its own name is this anniversary's, also before the cache has read it.
+		const own = anniversaryName(occasion.date, occasion.label, contact.slug, () => false);
+		const ownFile = this.app.vault.getAbstractFileByPath(normalizePath(`${parent}/${own}/${own}.md`));
+		if (ownFile instanceof TFile) return ownFile;
 		const name = anniversaryName(occasion.date, occasion.label, contact.slug, (n) =>
 			this.app.vault.getAbstractFileByPath(normalizePath(`${parent}/${n}`)) !== null,
 		);
@@ -584,11 +593,17 @@ export default class KeepInTouch extends Plugin {
 						contactPath: contact.path.replace(/\.md$/, ""),
 						anniversary: occasion.label,
 						years: occasion.years === null ? "" : String(occasion.years),
+						// Shared with the contact template; empty here.
+						note: "",
+						noteQuote: "",
+						channel: "",
+						channelLabel: "",
 						folder,
 						folderUrl: this.folderUrl(folder),
 					});
 		await this.ensureFolder(folder);
 		const created = await this.app.vault.create(path, content);
+		this.madeAnniversaries.set(key, created.path);
 		if (template !== null) {
 			// The dashboard needs these, whatever the template holds.
 			await this.app.fileManager.processFrontMatter(created, (fm: Frontmatter) =>
@@ -605,8 +620,8 @@ export default class KeepInTouch extends Plugin {
 		await this.queue(() => this.app.vault.process(file, (content) => setProperties(content, { [ACTION_INFO[action].property]: null })));
 	}
 
-	/** Turns one action of one anniversary on or off for a person; only that property line changes. */
-	setActionApplies(contact: Contact, label: string, action: AnniversaryAction, on: boolean): Promise<void> {
+	/** Turns one action of one anniversary on or off (from the note as it is now); only that property line changes. */
+	toggleAction(contact: Contact, label: string, action: AnniversaryAction): Promise<void> {
 		const key = this.settings.properties.anniversarySkip;
 		return this.queue(() =>
 			this.changeContact(
@@ -618,7 +633,8 @@ export default class KeepInTouch extends Plugin {
 						: typeof value === "string" && value.trim()
 							? [value.trim()]
 							: [];
-					fm[key] = toggleSkip(current, label, action, on);
+					const on = actionsFor({ ...contact, skip: current }, label).includes(action);
+					fm[key] = toggleSkip(current, label, action, !on);
 				},
 				() => [key],
 			),

@@ -773,3 +773,8 @@ test("a list property is one flow line", () => {
 	assert.equal(setProperties("---\na: 1\nanniversary_skip:\n  - Birthday: card\nb: 2\n---\n", { anniversary_skip: ["Birthday: card", "Wedding: gift"] }), '---\na: 1\nanniversary_skip: ["Birthday: card", "Wedding: gift"]\nb: 2\n---\n');
 	assert.deepEqual(ownChanges({ anniversary_skip: ["x"] }, { anniversary_skip: [] }, S, ["anniversary_skip"]), { anniversary_skip: null });
 });
+
+test("a date in the properties is no day heading", () => {
+	const out = appendEntry("---\ndate: 2026-12-15\n---\n# T\n", "2026-12-15", "- entry");
+	assert.equal(out, "---\ndate: 2026-12-15\n---\n# T\n\n2026-12-15\n\n- entry\n");
+});

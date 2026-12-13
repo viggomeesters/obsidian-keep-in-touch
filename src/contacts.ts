@@ -1124,9 +1124,9 @@ export function healthOf(due: Due): Health {
 	return "ok";
 }
 
-/** Today's anniversaries that still need congratulating (no contact logged with that person today). */
-export function todaysOccasions(contacts: Contact[], today: string): Occasion[] {
-	return (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? []).filter((o) => o.contact.lastContact !== today);
+/** Today's anniversaries that still need congratulating (no contact logged with that person today), or all of them. */
+export function todaysOccasions(contacts: Contact[], today: string, all = false): Occasion[] {
+	return (occasionsInMonth(contacts, today.slice(0, 7)).get(today) ?? []).filter((o) => all || o.contact.lastContact !== today);
 }
 
 /** The CSS class for an anniversary's kind: birthdays one colour, other labels one of five. */
@@ -1231,7 +1231,7 @@ export function completeAnniversary(fm: Frontmatter, input: { label: string; dat
 }
 
 /**
- * The note with an entry added at the end: the day block first when the note
+ * The note with an entry added at the end (an Activity section belongs last): the day block first when the note
  * does not hold it yet, each block after a blank line. A line that was only a
  * placeholder and came out empty is dropped, so a callout stays one callout.
  */
@@ -1239,7 +1239,9 @@ export function appendEntry(content: string, day: string, entry: string): string
 	const clean = (block: string) => block.split("\n").filter((line) => line !== "\u0000").join("\n").replace(/\s+$/, "");
 	const blocks: string[] = [];
 	const dayBlock = clean(day);
-	if (dayBlock && !content.includes(dayBlock)) blocks.push(dayBlock);
+	// Only the text after the properties counts: a date there is no day heading.
+	const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+	if (dayBlock && !body.includes(dayBlock)) blocks.push(dayBlock);
 	blocks.push(clean(entry));
 	return `${content.replace(/\s+$/, "")}\n\n${blocks.join("\n\n")}\n`;
 }

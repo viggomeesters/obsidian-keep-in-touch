@@ -345,7 +345,8 @@ export class Dashboard {
 
 	/** Today's birthdays and other anniversaries, as bars; nothing when there are none. */
 	private due(root: HTMLElement, snapshot: Snapshot, today: string): void {
-		const occasions = todaysOccasions(snapshot.contacts, today);
+		// All of today's, also once congratulated: their buttons stay visible and green.
+		const occasions = todaysOccasions(snapshot.contacts, today, true);
 		if (!occasions.length) {
 			// In a note an empty block would look broken; the dashboard tab simply leaves it out.
 			if (this.embedded) this.card(root, "Today", "cake").createDiv({ cls: "kit-muted", text: "No birthdays or anniversaries today." });
@@ -406,14 +407,13 @@ export class Dashboard {
 			const applies = actionsFor(o.contact, o.label);
 			const menu = new Menu();
 			for (const action of ACTIONS) {
-				const on = applies.includes(action);
 				menu.addItem((item) =>
 					item
 						.setTitle(ACTION_INFO[action].label)
 						.setIcon(ACTION_INFO[action].icon)
-						.setChecked(on)
+						.setChecked(applies.includes(action))
 						.onClick(() => {
-							this.plugin.setActionApplies(o.contact, o.label, action, !on).catch((error: unknown) => {
+							this.plugin.toggleAction(o.contact, o.label, action).catch((error: unknown) => {
 								console.error("Keep in touch: could not change the actions", error);
 								new Notice(`Keep in touch: could not update ${o.contact.name}. Nothing was changed.`);
 							});
@@ -428,7 +428,12 @@ export class Dashboard {
 						item
 							.setTitle(`Undo: ${ACTION_INFO[action].done}`)
 							.setIcon("undo-2")
-							.onClick(() => void this.plugin.undoAction(record, action)),
+							.onClick(() => {
+								this.plugin.undoAction(record, action).catch((error: unknown) => {
+									console.error("Keep in touch: could not undo", error);
+									new Notice(`Keep in touch: could not undo in ${record.path}. Nothing was changed.`);
+								});
+							}),
 					);
 				}
 				menu.addItem((item) => item.setTitle("Open note").setIcon("file-text").onClick(() => this.openPath(record.path)));
