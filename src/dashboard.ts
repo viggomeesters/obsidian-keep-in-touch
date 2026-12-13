@@ -371,12 +371,14 @@ export class Dashboard {
 		this.nameLink(title, o.contact);
 		const years = describeYears(o);
 		main.createDiv({ cls: "kit-bar-meta", text: `${o.label} today${years ? ` · ${years}` : ""}` });
-		this.actionButtons(bar, o, snapshot);
+		this.actionButtons(bar, o, snapshot, true);
 		this.occasionMenu(bar, o, snapshot);
 	}
 
 	/** Gift, card and congratulate for one anniversary: green once done; a done one opens the note. */
-	private actionButtons(parent: HTMLElement, o: Occasion, snapshot: Snapshot, today: string = dateKey(new Date())): void {
+	/** `wide`: the Today bar, where Congratulate gets its name; rows keep fixed columns. */
+	private actionButtons(parent: HTMLElement, o: Occasion, snapshot: Snapshot, wide = false): void {
+		const today = dateKey(new Date());
 		const record = snapshot.anniversaries.get(occasionKey(o.contact.path, o.label, o.date));
 		const actions = actionsFor(o.contact, o.label);
 		const box = parent.createDiv({ cls: "kit-acts" });
@@ -398,7 +400,7 @@ export class Dashboard {
 					"clickable-icon",
 					`is-${state}`,
 					...(congratulate ? ["kit-act-congratulate"] : []),
-					...(congratulate && !done && o.date === today ? ["is-wide"] : []),
+					...(congratulate && !done && wide ? ["is-wide"] : []),
 				],
 				attr: {
 					"aria-label": done
@@ -416,7 +418,8 @@ export class Dashboard {
 				else this.plugin.openAction(o, action);
 			});
 		}
-		// The pop-up on the day, on or off for this anniversary.
+		// The pop-up on the day, on or off for this anniversary (only while pop-ups are on at all).
+		if (!this.plugin.settings.anniversaryReminder) return;
 		const ringing = reminderOn(o.contact, o.label);
 		const bell = box.createEl("button", {
 			cls: ["kit-bell", "clickable-icon", ...(ringing ? ["is-on"] : [])],
