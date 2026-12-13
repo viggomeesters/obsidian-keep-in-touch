@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- *Coming up*: the action buttons line up in one column whatever the day label.
+- *Coming up*: the action buttons line up: each kind in its own column, also when one is turned off, whatever the day label.
 
 ### Added
 
