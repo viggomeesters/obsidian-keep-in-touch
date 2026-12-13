@@ -59,6 +59,7 @@ export class LogModal extends Modal {
 	/** Screenshots still being read; saving waits for them. */
 	private reads: Promise<unknown>[] = [];
 	private saving = false;
+	private closed = false;
 
 	constructor(
 		app: App,
@@ -133,7 +134,9 @@ export class LogModal extends Modal {
 			});
 		};
 		const add = (image: PastedImage) => {
-			const url = URL.createObjectURL(new Blob([image.data]));
+			if (this.closed) return;
+			const type = `image/${image.ext === "svg" ? "svg+xml" : image.ext === "jpg" ? "jpeg" : image.ext}`;
+			const url = URL.createObjectURL(new Blob([image.data], { type }));
 			this.images.push({ ...image, url });
 			drawShots();
 		};
@@ -142,7 +145,15 @@ export class LogModal extends Modal {
 			if (pasted.length) {
 				event.preventDefault();
 				for (const { file, ext } of pasted) {
-					this.reads.push(file.arrayBuffer().then((data) => add({ data, name: file.name, ext })));
+					this.reads.push(
+						file.arrayBuffer().then(
+							(data) => add({ data, name: file.name, ext }),
+							(error) => {
+								console.error("Keep in touch: could not read the pasted image", error);
+								new Notice("Could not read the pasted image.");
+							},
+						),
+					);
 				}
 				return;
 			}
@@ -172,6 +183,7 @@ export class LogModal extends Modal {
 	}
 
 	onClose(): void {
+		this.closed = true;
 		for (const image of this.images) URL.revokeObjectURL(image.url);
 		this.images = [];
 		this.contentEl.empty();
@@ -191,6 +203,9 @@ export class LogModal extends Modal {
 		this.saving = true;
 		try {
 			await Promise.all(this.reads);
+			this.reads = [];
+			// Closed while a screenshot was still being read: save nothing.
+			if (this.closed) return;
 			await this.plugin.logContact(
 				this.contact,
 				this.channel,

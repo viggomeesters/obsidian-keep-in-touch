@@ -339,40 +339,58 @@ export default class KeepInTouch extends Plugin {
 			const name = interactionName(date, contact.slug, exists);
 			const folder = normalizePath(`${parent}/${name}`);
 			const path = normalizePath(`${folder}/${name}.md`);
-			await this.ensureFolder(folder);
-			// Screenshots first, next to the note: when one fails, no note is written.
-			const embeds: string[] = [];
-			const at = new Date();
-			for (const image of images) {
-				const file = await this.app.vault.createBinary(
-					this.freePath(folder, attachmentName(image.name, image.ext, at)),
-					image.data,
-				);
-				embeds.push(`!${this.app.fileManager.generateMarkdownLink(file, path)}`);
-			}
-			note = [note.trim(), ...embeds].filter(Boolean).join("\n\n");
 			// Always a wikilink: Obsidian indexes links in properties only in that form.
 			const link = `[[${this.app.metadataCache.fileToLinktext(file, path, true)}]]`;
 			const template = await this.readTemplate();
-			const content = template === null ? null : this.fillChecked(template, {
-				date,
-				time: clockTime(new Date()),
-				title: `${CHANNEL_INFO[channel].label} with ${contact.name}`,
-				name: contact.name,
-				contact: link,
-				contactPath: contact.path.replace(/\.md$/, ""),
-				channel,
-				channelLabel: CHANNEL_INFO[channel].label,
-				note: note.trim(),
-				folder,
-				folderUrl: this.folderUrl(folder),
-			});
-			const created = await this.app.vault.create(
-				path,
-				template === null
-					? interactionNote({ date, channel, link, name: contact.name, note, settings: this.settings })
-					: (content ?? ""),
-			);
+			const fill = (text: string) =>
+				template === null ? null : this.fillChecked(template, {
+					date,
+					time: clockTime(new Date()),
+					title: `${CHANNEL_INFO[channel].label} with ${contact.name}`,
+					name: contact.name,
+					contact: link,
+					contactPath: contact.path.replace(/\.md$/, ""),
+					channel,
+					channelLabel: CHANNEL_INFO[channel].label,
+					note: text,
+					folder,
+					folderUrl: this.folderUrl(folder),
+				});
+			// A broken template stops here, before anything is written.
+			fill(note.trim());
+			await this.ensureFolder(folder);
+			const saved: TFile[] = [];
+			let created: TFile;
+			try {
+				const embeds: string[] = [];
+				const at = new Date();
+				for (const image of images) {
+					const shot = await this.app.vault.createBinary(
+						this.freePath(folder, attachmentName(image.name, image.ext, at)),
+						image.data,
+					);
+					saved.push(shot);
+					embeds.push(`!${this.app.fileManager.generateMarkdownLink(shot, path)}`);
+				}
+				const text = [note.trim(), ...embeds].filter(Boolean).join("\n\n");
+				let content = fill(text);
+				// A template without {{note}} still shows the screenshots.
+				if (content !== null && embeds.length && !/\{\{\s*note\s*\}\}/.test(template ?? "")) {
+					content = `${content.replace(/\s*$/, "")}\n\n${embeds.join("\n\n")}\n`;
+				}
+				created = await this.app.vault.create(
+					path,
+					content ?? interactionNote({ date, channel, link, name: contact.name, note: text, settings: this.settings }),
+				);
+			} catch (error) {
+				// Nothing half-written: take back the screenshots and the empty folder.
+				for (const shot of saved) await this.app.fileManager.trashFile(shot).catch(() => undefined);
+				const dir = this.app.vault.getAbstractFileByPath(folder);
+				if (dir instanceof TFolder && dir.children.length === 0) {
+					await this.app.fileManager.trashFile(dir).catch(() => undefined);
+				}
+				throw error;
+			}
 			try {
 				if (template !== null) {
 					// The dashboard needs these, whatever the template holds.
