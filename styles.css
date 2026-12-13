@@ -254,7 +254,7 @@
 	max-width: 480px;
 }
 
-.kit-modal.kit-with-shots {
+body:not(.is-phone) .kit-modal.kit-with-shots {
 	width: min(800px, 92vw);
 	max-width: min(800px, 92vw);
 }
