@@ -2,6 +2,7 @@ import {
 	FuzzySuggestModal,
 	Modal,
 	Notice,
+	Platform,
 	Setting,
 	setIcon,
 	type App,
@@ -110,7 +111,9 @@ export class LogModal extends Modal {
 		const note = contentEl.createEl("textarea", {
 			cls: "kit-note",
 			attr: {
-				placeholder: "What did you talk about? Optional. Enter saves, Shift+Enter is a new line; you can paste a screenshot.",
+				placeholder: Platform.isMobile
+					? "What did you talk about? (optional)"
+					: "What did you talk about? Optional. Enter saves, Shift+Enter is a new line; you can paste a screenshot.",
 				rows: "4",
 			},
 		});
@@ -173,7 +176,11 @@ export class LogModal extends Modal {
 		});
 		// Enter saves from anywhere in the window; Shift+Enter is a new line.
 		this.modalEl.addEventListener("keydown", (event) => {
-			if (event.key !== "Enter" || event.shiftKey || event.altKey || event.isComposing) return;
+			if (event.key !== "Enter" || event.shiftKey || event.altKey || event.repeat) return;
+			// Confirming an input-method candidate is not a save.
+			if (event.isComposing) return;
+			// A phone keyboard has no Shift+Enter: there Return stays a new line.
+			if (Platform.isMobile && event.target === note) return;
 			// A focused button (a channel, Save, close) keeps its own Enter.
 			if ((event.target as HTMLElement | null)?.tagName === "BUTTON") return;
 			event.preventDefault();
