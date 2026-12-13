@@ -21,6 +21,10 @@ import {
 	PAST_DAYS,
 	actionsFor,
 	occasionKey,
+	actionDeadline,
+	actionState,
+	reminderOn,
+	REMINDER,
 	CHANNEL_INFO,
 	colourIndex,
 	dateKey,
@@ -367,12 +371,14 @@ export class Dashboard {
 		this.nameLink(title, o.contact);
 		const years = describeYears(o);
 		main.createDiv({ cls: "kit-bar-meta", text: `${o.label} today${years ? ` · ${years}` : ""}` });
-		this.actionButtons(bar, o, snapshot);
+		this.actionButtons(bar, o, snapshot, true);
 		this.occasionMenu(bar, o, snapshot);
 	}
 
 	/** Gift, card and congratulate for one anniversary: green once done; a done one opens the note. */
-	private actionButtons(parent: HTMLElement, o: Occasion, snapshot: Snapshot): void {
+	/** `wide`: the Today bar, where Congratulate gets its name; rows keep fixed columns. */
+	private actionButtons(parent: HTMLElement, o: Occasion, snapshot: Snapshot, wide = false): void {
+		const today = dateKey(new Date());
 		const record = snapshot.anniversaries.get(occasionKey(o.contact.path, o.label, o.date));
 		const actions = actionsFor(o.contact, o.label);
 		const box = parent.createDiv({ cls: "kit-acts" });
@@ -385,24 +391,52 @@ export class Dashboard {
 			const info = ACTION_INFO[action];
 			const doneOn = record?.done[action];
 			const done = doneOn !== undefined;
+			const state = done ? "done" : actionState(o.date, action, today);
+			const congratulate = action === "congratulate";
+			const due = longDate(actionDeadline(o.date, action));
 			const button = box.createEl("button", {
-				cls: ["kit-act", "clickable-icon", ...(done ? ["is-done"] : [])],
+				cls: [
+					"kit-act",
+					"clickable-icon",
+					`is-${state}`,
+					...(congratulate ? ["kit-act-congratulate"] : []),
+					...(congratulate && !done && wide ? ["is-wide"] : []),
+				],
 				attr: {
 					"aria-label": done
 						? `${info.done}${doneOn ? ` on ${longDate(doneOn)}` : ""}: open the note`
-						: `${info.label}: ${o.contact.name}`,
+						: `${info.label}: ${o.contact.name}${congratulate ? "" : ` (by ${due})`}${state === "late" ? ", overdue" : ""}`,
 					"aria-pressed": String(done),
 					"data-focus": `act:${o.contact.path}:${o.label}:${action}`,
 				},
 			});
-			setIcon(button, info.icon);
+			setIcon(button.createSpan({ cls: "kit-act-icon", attr: { "aria-hidden": "true" } }), info.icon);
+			if (button.hasClass("is-wide")) button.createSpan({ cls: "kit-act-label", text: "Congratulate" });
 			button.addEventListener("click", (event) => {
 				event.stopPropagation();
 				if (done && record) this.openPath(record.path);
 				else this.plugin.openAction(o, action);
 			});
 		}
-		if (!actions.length) box.addClass("is-empty");
+		// The pop-up on the day, on or off for this anniversary (only while pop-ups are on at all).
+		if (!this.plugin.settings.anniversaryReminder) return;
+		const ringing = reminderOn(o.contact, o.label);
+		const bell = box.createEl("button", {
+			cls: ["kit-bell", "clickable-icon", ...(ringing ? ["is-on"] : [])],
+			attr: {
+				"aria-label": ringing ? "Pop-up on the day: on (click to turn off)" : "Pop-up on the day: off (click to turn on)",
+				"aria-pressed": String(ringing),
+				"data-focus": `bell:${o.contact.path}:${o.label}`,
+			},
+		});
+		setIcon(bell, ringing ? "bell" : "bell-off");
+		bell.addEventListener("click", (event) => {
+			event.stopPropagation();
+			this.plugin.toggleAction(o.contact, o.label, REMINDER).catch((error: unknown) => {
+				console.error("Keep in touch: could not change the pop-up", error);
+				new Notice(`Keep in touch: could not update ${o.contact.name}. Nothing was changed.`);
+			});
+		});
 	}
 
 	/** Right-click or ⋯ on an anniversary: which actions apply, undo, open the note. */
@@ -425,6 +459,20 @@ export class Dashboard {
 						}),
 				);
 			}
+			const ringing = reminderOn(o.contact, o.label);
+			menu.addSeparator();
+			menu.addItem((item) =>
+				item
+					.setTitle("Pop-up on the day")
+					.setIcon(ringing ? "bell" : "bell-off")
+					.setChecked(ringing)
+					.onClick(() => {
+						this.plugin.toggleAction(o.contact, o.label, REMINDER).catch((error: unknown) => {
+							console.error("Keep in touch: could not change the pop-up", error);
+							new Notice(`Keep in touch: could not update ${o.contact.name}. Nothing was changed.`);
+						});
+					}),
+			);
 			if (record) {
 				menu.addSeparator();
 				for (const action of ACTIONS) {

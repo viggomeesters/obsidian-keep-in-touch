@@ -54,6 +54,9 @@ import {
 	readDone,
 	toggleSkip,
 	actionsFor,
+	reminderOn,
+	REMINDER,
+	type SkipItem,
 	type AnniversaryAction,
 	type AnniversaryRecord,
 	type Occasion,
@@ -141,7 +144,13 @@ export default class KeepInTouch extends Plugin {
 		const key = "keep-in-touch-reminded";
 		if (this.unloaded) return;
 		if (!asked && (!this.settings.anniversaryReminder || this.app.loadLocalStorage(key) === today)) return;
-		const occasions = todaysOccasions(this.snapshot().contacts, today);
+		const snapshot = this.snapshot();
+		// Not for an anniversary already congratulated, nor (unless asked) one whose pop-up is off.
+		const occasions = todaysOccasions(snapshot.contacts, today).filter(
+			(o) =>
+				snapshot.anniversaries.get(occasionKey(o.contact.path, o.label, o.date))?.done.congratulate === undefined &&
+				(asked || reminderOn(o.contact, o.label)),
+		);
 		if (!occasions.length) {
 			if (asked) new Notice("Keep in touch: no anniversaries today.");
 			return;
@@ -621,7 +630,7 @@ export default class KeepInTouch extends Plugin {
 	}
 
 	/** Turns one action of one anniversary on or off (from the note as it is now); only that property line changes. */
-	toggleAction(contact: Contact, label: string, action: AnniversaryAction): Promise<void> {
+	toggleAction(contact: Contact, label: string, action: SkipItem): Promise<void> {
 		const key = this.settings.properties.anniversarySkip;
 		return this.queue(() =>
 			this.changeContact(
@@ -633,7 +642,8 @@ export default class KeepInTouch extends Plugin {
 						: typeof value === "string" && value.trim()
 							? [value.trim()]
 							: [];
-					const on = actionsFor({ ...contact, skip: current }, label).includes(action);
+					const now = { ...contact, skip: current };
+					const on = action === REMINDER ? reminderOn(now, label) : actionsFor(now, label).includes(action);
 					fm[key] = toggleSkip(current, label, action, !on);
 				},
 				() => [key],
