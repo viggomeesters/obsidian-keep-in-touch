@@ -1,5 +1,6 @@
 import {
 	FuzzySuggestModal,
+	Menu,
 	Modal,
 	Notice,
 	Platform,
@@ -497,6 +498,24 @@ export class AnniversaryModal extends Modal {
 			}
 		}
 		const footer = this.contentEl.createDiv({ cls: "kit-modal-footer" });
+		const later = footer.createEl("button", { cls: "kit-snooze", text: "Snooze" });
+		setIcon(later.createSpan({ cls: "kit-snooze-icon", attr: { "aria-hidden": "true" } }), "alarm-clock");
+		later.prepend(later.lastElementChild as HTMLElement);
+		later.addEventListener("click", (event) => {
+			// The same click must not reach the document, or it closes the menu at once.
+			event.stopPropagation();
+			const menu = new Menu();
+			for (const [label, minutes] of [["15 minutes", 15], ["1 hour", 60], ["3 hours", 180]] as const) {
+				menu.addItem((item) =>
+					item.setTitle(label).onClick(() => {
+						this.plugin.snoozeAnniversaries(minutes);
+						new Notice(`Anniversary reminder snoozed for ${label}.`);
+						this.close();
+					}),
+				);
+			}
+			menu.showAtMouseEvent(event);
+		});
 		const open = footer.createEl("button", { text: "Open dashboard" });
 		open.addEventListener("click", () => {
 			this.close();

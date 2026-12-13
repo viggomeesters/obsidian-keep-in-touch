@@ -68,6 +68,9 @@ import { PartialSave, saveFailure } from "./errors.ts";
 
 export const URI_ACTION = "keep-in-touch";
 
+/** When a snoozed anniversary pop-up comes back, in ms (per device). */
+const SNOOZE_KEY = "keep-in-touch-reminder-snooze";
+
 const IMAGE = /^(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
 
 
@@ -135,7 +138,8 @@ export default class KeepInTouch extends Plugin {
 		// Once the vault is indexed, and again when the day turns while Obsidian stays open.
 		// After the first full index, so a partly read vault never marks the day as shown.
 		this.app.workspace.onLayoutReady(() => void this.nextIndex(8000).then(() => this.showAnniversaries(false)));
-		this.registerInterval(window.setInterval(() => this.showAnniversaries(false), 30 * 60_000));
+		// Every five minutes, so a snoozed pop-up comes back on time.
+		this.registerInterval(window.setInterval(() => this.showAnniversaries(false), 5 * 60_000));
 	}
 
 	/** Shows today's anniversaries: on request always, else once per day on this device when the setting is on. */
@@ -143,7 +147,15 @@ export default class KeepInTouch extends Plugin {
 		const today = dateKey(new Date());
 		const key = "keep-in-touch-reminded";
 		if (this.unloaded) return;
-		if (!asked && (!this.settings.anniversaryReminder || this.app.loadLocalStorage(key) === today)) return;
+		if (!asked) {
+			if (!this.settings.anniversaryReminder) return;
+			const snoozed: unknown = this.app.loadLocalStorage(SNOOZE_KEY);
+			if (typeof snoozed === "number" && dateKey(new Date(snoozed)) === today) {
+				// Snoozed today: wait until then, then show it once more.
+				if (Date.now() < snoozed) return;
+				this.app.saveLocalStorage(SNOOZE_KEY, null);
+			} else if (this.app.loadLocalStorage(key) === today) return;
+		}
 		const snapshot = this.snapshot();
 		// Not for an anniversary already congratulated, nor (unless asked) one whose pop-up is off.
 		const occasions = todaysOccasions(snapshot.contacts, today).filter(
@@ -157,6 +169,11 @@ export default class KeepInTouch extends Plugin {
 		}
 		this.app.saveLocalStorage(key, today);
 		new AnniversaryModal(this.app, this, occasions).open();
+	}
+
+	/** Shows today's pop-up again after `minutes` (the same day only). */
+	snoozeAnniversaries(minutes: number): void {
+		this.app.saveLocalStorage(SNOOZE_KEY, Date.now() + minutes * 60_000);
 	}
 
 	onunload(): void {

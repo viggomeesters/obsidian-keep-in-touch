@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Snooze in the anniversary pop-up: back after 15 minutes, 1 hour or 3 hours, the same day.
 - Anniversary actions have deadlines: a gift a week before, a card three days before; the button turns orange, then red when overdue. Congratulate is a filled button, wide with its name in the Today bar. A bell per anniversary turns its pop-up on the day on or off; the pop-up skips anniversaries already congratulated.
 - Anniversary actions: gift, card and congratulate as buttons in *Coming up* and *Today*, each with a pop-up; done ones stay green. One note per anniversary holds an entry per action and the done dates; congratulating counts as contact. Per anniversary you choose which actions apply (`anniversary_skip` on the person). *Coming up* keeps anniversaries 3 days after the day. Settings for the anniversary template, day heading and entry.
 - Logging a contact asks the time as well as the day (default now); `{{time}}` is that time and the built-in note records it as `time`.
