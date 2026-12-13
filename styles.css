@@ -786,3 +786,33 @@
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 }
+
+.kit-shots {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-2);
+}
+
+.kit-shots:empty {
+	display: none;
+}
+
+.kit-shot {
+	position: relative;
+}
+
+.kit-shot img {
+	display: block;
+	max-height: 96px;
+	max-width: 160px;
+	border-radius: var(--radius-s);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.kit-shot-remove {
+	position: absolute;
+	top: var(--size-4-1);
+	right: var(--size-4-1);
+	background: var(--background-primary);
+}
