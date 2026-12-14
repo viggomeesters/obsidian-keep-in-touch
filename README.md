@@ -4,6 +4,8 @@ A personal relationship manager for Obsidian. See at a glance who you have not s
 
 ![The dashboard in a dark theme: four tiles, a birthday of today on top, and the People wall with coloured cards](docs/images/dashboard-dark.png)
 
+**[Download the latest release](https://github.com/viggomeesters/obsidian-keep-in-touch/releases/latest)** · [Install](#install) · [MIT license](LICENSE)
+
 > Work in progress, not yet in the community catalog. Tested on desktop (macOS). Screenshots use made-up people.
 
 ## What it does
@@ -173,7 +175,11 @@ Keep in Touch reads and writes notes in your contacts folder only, through Obsid
 
 ## Install
 
-There is no release yet. To try it, build from source (`npm ci && npm run build`), copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/keep-in-touch/` and enable **Keep in Touch** under *Settings → Community plugins*.
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/viggomeesters/obsidian-keep-in-touch/releases/latest).
+2. Make the folder `<your vault>/.obsidian/plugins/keep-in-touch/` and put the three files in it. `.obsidian` is a hidden folder.
+3. In *Settings → Community plugins*, turn on community plugins if they are off, reload the list of installed plugins and turn on **Keep in Touch**.
+
+The plugin is not in the community plugin list yet. To build it yourself: `npm ci && npm run build`.
 
 ## Development
 
