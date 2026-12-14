@@ -1,6 +1,6 @@
 {
   "name": "obsidian-keep-in-touch",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Stay in touch with the people who matter: see who is due for contact and upcoming birthdays, and log a contact in a few taps as plain Markdown notes.",
   "license": "MIT",
