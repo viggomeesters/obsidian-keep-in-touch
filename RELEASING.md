@@ -47,4 +47,4 @@ When Actions works again, release with a tag as above. A tag pushed by `release-
 
 ## Community plugins
 
-The first release is submitted once at [community.obsidian.md](https://community.obsidian.md) by the maintainer, after `./scripts/check.sh --release` is green and the id `keep-in-touch` is still free.
+The plugin is listed in the [Obsidian community directory](https://community.obsidian.md/plugins/keep-in-touch) under the id `keep-in-touch`. It was submitted once, with 0.1.0. After a release, read the automated review on that page and fix any warning in the next version.
