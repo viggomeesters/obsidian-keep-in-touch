@@ -676,7 +676,7 @@ export default class KeepInTouch extends Plugin {
 	private fillChecked(template: string, values: TemplateValues | Record<string, string>): string {
 		const text = fillTemplate(template, values, (date, format, locale) => {
 			// Day and time together, so HH:mm tokens show the chosen time.
-			const day = moment(`${date} ${(values as Record<string, string>).time ?? "00:00"}`, "YYYY-MM-DD HH:mm");
+			const day = parseDay(`${date} ${(values as Record<string, string>).time ?? "00:00"}`, "YYYY-MM-DD HH:mm");
 			if (locale) day.locale(locale);
 			return day.format(format);
 		});
@@ -885,6 +885,28 @@ export interface PastedImage {
 	data: ArrayBuffer;
 	name: string;
 	ext: string;
+}
+
+/** The part of a Moment.js day this plugin uses. */
+interface Day {
+	locale(locale: string): unknown;
+	format(format: string): string;
+}
+
+type DayParser = (input: string, format: string) => Day;
+
+function isDayParser(value: unknown): value is DayParser {
+	return typeof value === "function";
+}
+
+/**
+ * Obsidian's `moment`, called through types declared here: its own types come from the separate
+ * `moment` package, and where that is not installed next to Obsidian's types the call is untyped.
+ */
+function parseDay(input: string, format: string): Day {
+	const parse: unknown = moment;
+	if (!isDayParser(parse)) throw new Error("Obsidian's moment is not available");
+	return parse(input, format);
 }
 
 /** Node's file reading and home folder on desktop; null on mobile. */

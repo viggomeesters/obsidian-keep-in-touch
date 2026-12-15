@@ -4,9 +4,9 @@ A personal relationship manager for Obsidian. See at a glance who you have not s
 
 ![The dashboard in a dark theme: four tiles, a birthday of today on top, and the People wall with coloured cards](docs/images/dashboard-dark.png)
 
-**[Download the latest release](https://github.com/viggomeesters/obsidian-keep-in-touch/releases/latest)** · [Install](#install) · [MIT license](LICENSE)
+**[Keep in Touch in the Obsidian community directory](https://community.obsidian.md/plugins/keep-in-touch)** · [Install](#install) · [Latest release](https://github.com/viggomeesters/obsidian-keep-in-touch/releases/latest) · [MIT license](LICENSE)
 
-> Work in progress, not yet in the community catalog. Tested on desktop (macOS). Screenshots use made-up people.
+> Tested on desktop (macOS). Screenshots use made-up people.
 
 ## What it does
 
@@ -175,11 +175,13 @@ Keep in Touch reads and writes notes in your contacts folder only, through Obsid
 
 ## Install
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/viggomeesters/obsidian-keep-in-touch/releases/latest).
-2. Make the folder `<your vault>/.obsidian/plugins/keep-in-touch/` and put the three files in it. `.obsidian` is a hidden folder.
-3. In *Settings → Community plugins*, turn on community plugins if they are off, reload the list of installed plugins and turn on **Keep in Touch**.
+Keep in Touch is in the [Obsidian community directory](https://community.obsidian.md/plugins/keep-in-touch).
 
-The plugin is not in the community plugin list yet. To build it yourself: `npm ci && npm run build`.
+1. In Obsidian, open *Settings → Community plugins* and turn on community plugins if they are off.
+2. Choose **Browse** and search for "Keep in Touch".
+3. Choose **Install**, then **Enable**.
+
+By hand instead: put `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/viggomeesters/obsidian-keep-in-touch/releases/latest) in `<your vault>/.obsidian/plugins/keep-in-touch/` (`.obsidian` is a hidden folder), then reload the list of installed plugins in *Settings → Community plugins* and turn on **Keep in Touch**. To build it yourself: `npm ci && npm run build`.
 
 ## Development
 

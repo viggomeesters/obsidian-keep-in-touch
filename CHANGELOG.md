@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+### Changed
+
+- README: install from the Obsidian community directory first; installing by hand from the latest release is the alternative.
+
+### Fixed
+
+- The date in a filled template is formatted through types declared in the plugin, which clears the type-safety warnings in the community directory's review of 0.1.0. Nothing changes in use.
+
 ## [0.1.0] - 2026-12-14
 
 ### Fixed
